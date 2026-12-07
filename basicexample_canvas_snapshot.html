@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=0"
+    />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <link rel="stylesheet" href="example.css" />
+
+    <!-- <script async type="text/javascript" src="http://localhost:3000/script/peakfinder.1.0.min.js"></script>  -->
+    <script async type="text/javascript" src="https://www.peakfinder.com/script/peakfinder.1.0.min.js"></script>
+  </head>
+
+  <body>
+    <div class="container">
+      <header>
+        <img
+          id="logo"
+          src="https://www.peakfinder.com/peakfinder.svg"
+          alt="PeakFinder Logo"
+          title="PeakFinder Logo"
+          height="30"
+          width="208"
+        />
+        <br />
+        Demo Page: a photo with the mountain names
+      </header>
+
+      <div class="toolbar">
+        <input type="file" id="file" accept="image/jpeg,image/png,image/webp" />
+        <button id="adjust" disabled>Adjust</button>
+        <button id="contours" disabled>Terrain lines</button>
+        <button id="save" disabled>Save JPEG</button>
+        <span id="status">Choose a photo of mountains</span>
+      </div>
+
+      <div class="content">
+        <canvas id="pfcanvas" oncontextmenu="event.preventDefault()"> </canvas>
+
+        <div id="pfcanvasprogress">
+          <div class="spinner" id="spinner">
+            <div class="bounce1"></div>
+            <div class="bounce2"></div>
+            <div class="bounce3"></div>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <p>Footer</p>
+      </footer>
+    </div>
+
+    <script type="text/javascript">
+      window.onload = () => {
+        if (!PeakFinder.utils.caniuse()) return
+
+        const status = document.getElementById('status')
+        const adjust = document.getElementById('adjust')
+        const contours = document.getElementById('contours')
+        const save = document.getElementById('save')
+
+        let panel = new PeakFinder.SnapshotPanel({
+          canvasid: 'pfcanvas',
+          locale: 'en'
+        }) // attach to canvas
+
+        panel.init(function () {
+          // the button follows adjust mode, whoever changed it
+          panel.addEventListener('adjustmode changed', function (on) {
+            adjust.textContent = on ? 'Done' : 'Adjust'
+          })
+
+          panel.addEventListener('viewpointjourney finished', function (vp) {
+            console.log(`viewpoint ready ${JSON.stringify(vp)}`)
+          })
+
+          document.getElementById('file').addEventListener('change', async function (e) {
+            if (!e.target.files.length) return
+            status.textContent = 'Loading...'
+            try {
+              // a photo without GPS position is placed at Kleine Scheidegg
+              const result = await panel.loadPhoto(e.target.files[0], {
+                lat: 46.58508,
+                lng: 7.96128,
+                name: 'Kleine Scheidegg'
+              })
+
+              adjust.disabled = contours.disabled = save.disabled = false
+              if (!result.hasLocation) {
+                status.textContent = 'The photo has no GPS position: shown from Kleine Scheidegg'
+              } else if (!result.hasHeading) {
+                status.textContent = 'The photo has no direction: align the labels by dragging'
+                panel.adjustMode(true)
+              } else {
+                status.textContent = ''
+              }
+            } catch (error) {
+              status.textContent = error.message
+            }
+          })
+
+          adjust.addEventListener('click', function () {
+            panel.adjustMode(!panel.adjustMode())
+          })
+
+          contours.addEventListener('click', function () {
+            panel.contours(!panel.contours())
+          })
+
+          save.addEventListener('click', async function () {
+            status.textContent = 'Exporting...'
+            const jpeg = await panel.exportJpeg()
+            status.textContent = ''
+
+            const a = document.createElement('a')
+            a.href = URL.createObjectURL(jpeg)
+            a.download = 'peakfinder.jpg'
+            a.click()
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+          })
+        })
+      }
+    </script>
+  </body>
+</html>

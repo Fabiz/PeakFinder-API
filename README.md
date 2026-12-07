@@ -7,10 +7,6 @@ PeakFinder supports 3 different methods to embed a panel to a website:
 - Embed with iFrame: Add an iFrame container to your website with latitude/longitude
 - Embed with Canvas: Use Javascript for full control of the panel
 
-With the canvas method you choose between two panel types: the **Panorama Panel**, which draws the
-mountain panorama, and the **Map Panel**, which draws the map. Both are attached to an html canvas
-and share the same setup.
-
 
 ## Url-Format
 
@@ -66,7 +62,7 @@ Check out this example page: [basicexample_iframe.html](https://fabiz.github.io/
 
 This method gives you the most flexibility. You can use Javascript to control the PeakFinder module.
 
-Check out these example pages: [basicexample_canvas.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas.html) (panorama), [basicexample_canvas_map.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_map.html) (map) and [basicexample_canvas_map_cluster.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_map_cluster.html) (map with a clustered GeoJSON overlay).
+Check out these example pages: [basicexample_canvas.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas.html) (panorama) and [basicexample_canvas_snapshot.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_snapshot.html) (a photo with the mountain names).
 \
 \
 You must do the following steps:
@@ -126,29 +122,36 @@ if (PeakFinder.utils.caniuse()) {
 }
 ```
 
-For a map instead of a panorama create a `MapPanel`:
+To show a photo with the names of the mountains in it create a `SnapshotPanel`. The photo is
+decoded in the browser and never uploaded:
 
 ```javascript
 
 if (PeakFinder.utils.caniuse()) {
 
-  let panel = new PeakFinder.MapPanel({
+  let panel = new PeakFinder.SnapshotPanel({
     canvasid: 'pfcanvas',
-    locale: 'en',
-    mapstyle: 'toner',  // 'toner' | 'bright' | 'monochrome-light' | 'toner-flatwood'
-    lat: 46.53722,      // the position the map opens at
-    lng: 8.12610,
-    zoom: 12
+    locale: 'en'
   })
 
-  panel.init(async function() {
+  panel.init(function() {
     // inside here its save to use the panel
 
-    panel.addEventListener('camera changed', function(camera) {
-      console.log(`camera changed ${JSON.stringify(camera)}`)
+    document.getElementById('file').addEventListener('change', async function(e) {
+      // the photo's EXIF position and direction place the labels;
+      // lat/lng is the fallback for a photo without GPS position
+      const result = await panel.loadPhoto(e.target.files[0], { lat: 46.62, lng: 8.04 })
+
+      if (!result.hasHeading) panel.adjustMode(true) // let the user align the labels
     })
 
-    await panel.flyTo(45.97639, 7.65833, 13.0) // fly to the Matterhorn
+    document.getElementById('save').addEventListener('click', async function() {
+      const jpeg = await panel.exportJpeg() // the labelled photo
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(jpeg)
+      a.download = 'peakfinder.jpg'
+      a.click()
+    })
   });
 }
 ```
@@ -162,7 +165,7 @@ if (PeakFinder.utils.caniuse()) {
 
 ### Common panel functions
 
-These functions are available on both the PanoramaPanel and the MapPanel.
+These functions are available on the PanoramaPanel and the SnapshotPanel.
 
 
 <a name="module_PeakFinder..addEventListener"></a>
@@ -177,13 +180,11 @@ The PanoramaPanel supports the following events:
 - 'moon changed': moon times have beeen changed. 
 - 'poiinfo show': user has clicked to a peak name or uses the telescope. 
 
-The MapPanel supports these:
-- 'map loaded': the style and the visible tiles have been loaded - the map has pixels.
-- 'camera changed': the camera came to rest after a flight or a gesture. The event data holds
-  the camera: {"lat":46.53722,"lng":8.12610,"zoom":12,"bearing":0,"pitch":0}
-- 'map flight finished': a flyTo() animation has landed. The event data holds the camera.
-- 'back pressed': the user pressed the map's back button (hidden by default, see
-  settings.showBackButton).
+The SnapshotPanel supports these:
+- 'viewpointjourney finished': the panorama for the photo's viewpoint has been loaded. The event
+  data holds the viewpoint.
+- 'adjustmode changed': adjust mode was entered (true) or left (false), by a function call or by
+  the user.
 
 
 | Param | Type | Description |
@@ -221,10 +222,9 @@ panel.registerCommandsCallback(function(cmd) {
 <a name="module_PeakFinder..updateData"></a>
 
 ### PeakFinder~updateData()
-Loads the newest elevation (dem), place (met) and map (pvt) tiles, the way the update function
-of the PeakFinder mobile apps does. Available on both panel types, and in both cases it covers
-everything the panel has stored rather than only what is on screen: a panorama panel updates
-every tile in its databases, a map panel every tile in its cache.
+Loads the newest elevation (dem) and place (met) tiles, the way the update function of the
+PeakFinder mobile apps does. It covers everything the panel has stored rather than only what is on
+screen: every tile in its databases.
 
 Only tiles whose local version is older than the published one are fetched, so a call with
 nothing to update costs a few index requests and no more. The panel keeps drawing throughout and
@@ -243,7 +243,7 @@ document.getElementById('update').addEventListener('click', function () {
 ### PeakFinder~init(callback)
 Loads all the needed stuff for displaying the panel. Call this method only once.
 The async callback will inform when the panel is ready. After this call additional
-commands like <code>loadViewpoint</code> (panorama) or <code>jumpTo</code> (map) may be called.
+commands like <code>loadViewpoint</code> may be called.
 
 
 | Param | Type | Description |
@@ -264,7 +264,7 @@ panel.init(function() {
 ### PeakFinder~asyncinit()
 Loads all the needed stuff for displaying the panel. Call this method only once.
 Same as the init function but with support for the Javascript async pattern. After this call additional
-commands like <code>loadViewpoint</code> (panorama) or <code>jumpTo</code> (map) may be called.
+commands like <code>loadViewpoint</code> may be called.
 
 **Example**  
 ```js
@@ -390,16 +390,18 @@ const elev = panel.elevationOffset() // gets elevation offset
 
 * * *
 
-## PeakFinder.MapPanel
+## PeakFinder.SnapshotPanel
 
-The map panel: a canvas rendering the PeakFinder map. It supports the common panel functions
-(init, asyncinit, addEventListener, registerCommandsCallback) plus the camera functions below and
-the <code>settings</code> sub object documented further down.
+The snapshot panel: a canvas showing a photo with the names of the mountains in it. Load a photo
+with <code>loadPhoto</code>; its EXIF position and direction place the labels, and the user can
+align them by hand in adjust mode. The labelled photo can be exported as a JPEG. It supports the
+common panel functions (init, asyncinit, addEventListener, registerCommandsCallback) plus the
+functions below. The photo never leaves the browser.
 
-<a name="module_PeakFinder.MapPanel..PeakFinder"></a>
+<a name="module_PeakFinder.SnapshotPanel..PeakFinder"></a>
 
-### PeakFinder.MapPanel~PeakFinder : <code>object</code>
-Constructor: Initialization of the PeakFinder MapPanel. Pass the options in a Javascript dictionary:
+### PeakFinder.SnapshotPanel~PeakFinder : <code>object</code>
+Constructor: Initialization of the PeakFinder SnapshotPanel. Pass the options in a Javascript dictionary:
 
 **Properties**
 
@@ -407,356 +409,161 @@ Constructor: Initialization of the PeakFinder MapPanel. Pass the options in a Ja
 | --- | --- | --- |
 | canvasid | <code>string</code> | The id of the html canvas element. Default: 'canvas' |
 | locale | <code>string</code> | The language locale of the module. Default: 'en'. Supported locales: en,de,fr,it,es,pt,ja,ko,zh-Hans,zh-Hant,nl,da,sv,nb,ca,pl,cs,sk,ro,ru,uk |
-| mapstyle | <code>string</code> | The style the map is drawn with: 'toner' (the default), 'bright', 'monochrome-light', 'toner-flatwood' or 'relief' (a diagnostic style painting the elevation model itself). An unknown name falls back to the default style. |
-| lat | <code>number</code> | Latitude of the position the map opens at. Optional |
-| lng | <code>number</code> | Longitude of the position the map opens at. Optional |
-| zoom | <code>number</code> | Zoom level the map opens at. Optional, defaults to 12 when lat/lng are given. Without lat/lng the map opens on an overview of the Alps. |
-| bearing | <code>number</code> | Bearing in degrees from true north the map opens at. Optional |
-| pitch | <code>number</code> | Pitch in degrees the map opens at. 0 is a two-dimensional map. Optional |
 | theme | <code>string</code> | 'dark' for dark-theme. otherwise 'light' theme will be shown |
 
 **Example**  
 ```js
-let panel = new PeakFinder.MapPanel({
+let panel = new PeakFinder.SnapshotPanel({
   canvasid: 'pfcanvas',
-  locale: 'en',
-  mapstyle: 'toner',
-  lat: 46.53722,
-  lng: 8.12610,
-  zoom: 12
-}) // attach to canvas
-```
-<a name="module_PeakFinder.MapPanel..jumpTo"></a>
+  locale: 'en'
+})
 
-### PeakFinder.MapPanel~jumpTo(latitude, longitude, zoom, options)
-Moves the camera to the given position without any animation.
-
-
-| Param | Type | Description |
-| --- | --- | --- |
-| latitude | <code>number</code> |  |
-| longitude | <code>number</code> |  |
-| zoom | <code>number</code> | The zoom level. Optional - the current zoom is kept when it is omitted. |
-| options | <code>Object</code> | Additional camera settings. Optional |
-| options.bearing | <code>number</code> | Bearing in degrees from true north |
-| options.pitch | <code>number</code> | Pitch in degrees. 0 is a two-dimensional map |
-
-**Example**  
-```js
-panel.jumpTo(46.53722, 8.12610, 12)
-
-panel.jumpTo(46.53722, 8.12610, 12, { bearing: 45.0, pitch: 30.0 })
-```
-<a name="module_PeakFinder.MapPanel..easeTo"></a>
-
-### PeakFinder.MapPanel~easeTo(latitude, longitude, zoom, options)
-Moves the camera to the given position with a transition of a fixed duration. Use this for short
-moves, where <code>flyTo</code>'s zoom-out arc would look exaggerated.
-
-
-| Param | Type | Description |
-| --- | --- | --- |
-| latitude | <code>number</code> |  |
-| longitude | <code>number</code> |  |
-| zoom | <code>number</code> | The zoom level. Optional - the current zoom is kept when it is omitted. |
-| options | <code>Object</code> | Additional settings. Optional |
-| options.duration | <code>number</code> | The duration of the animation in seconds. Default: 1.0 |
-| options.bearing | <code>number</code> | Bearing in degrees from true north |
-| options.pitch | <code>number</code> | Pitch in degrees. 0 is a two-dimensional map |
-
-**Example**  
-```js
-await panel.easeTo(46.53722, 8.12610, 12, { duration: 1.0 })
-```
-<a name="module_PeakFinder.MapPanel..flyTo"></a>
-
-### PeakFinder.MapPanel~flyTo(latitude, longitude, zoom, options)
-Flies the camera to the given position: the map zooms out, travels and zooms back in. Without a
-duration the flight takes as long as its distance warrants.
-The returned promise resolves when the flight has landed - the same moment the
-'map flight finished' event is dispatched.
-
-
-| Param | Type | Description |
-| --- | --- | --- |
-| latitude | <code>number</code> |  |
-| longitude | <code>number</code> |  |
-| zoom | <code>number</code> | The zoom level. Optional - the current zoom is kept when it is omitted. |
-| options | <code>Object</code> | Additional settings. Optional |
-| options.duration | <code>number</code> | The duration of the flight in seconds. Optional |
-| options.bearing | <code>number</code> | Bearing in degrees from true north |
-| options.pitch | <code>number</code> | Pitch in degrees. 0 is a two-dimensional map |
-
-**Example**  
-```js
-await panel.flyTo(45.97639, 7.65833, 13.0) // the engine picks the duration
-
-await panel.flyTo(45.97639, 7.65833, 13.0, { duration: 2.0 })
-```
-<a name="module_PeakFinder.MapPanel..camera"></a>
-
-### PeakFinder.MapPanel~camera() ⇒ <code>Object</code>
-Gets the current camera.
-
-**Returns**: <code>Object</code> - the camera (e.g. {"lat":46.53722,"lng":8.12610,"zoom":12,"bearing":0,"pitch":0})  
-**Example**  
-```js
-const camera = panel.camera()
-console.log(`${camera.lat}, ${camera.lng} @ ${camera.zoom}`)
-```
-<a name="module_PeakFinder.MapPanel..mapstyle"></a>
-
-### PeakFinder.MapPanel~mapstyle(val) ⇒ <code>String</code>
-Get/set the style the map is drawn with. In contrast to the <code>mapstyle</code> constructor
-option this may be called at any time.
-
-
-| Param | Description |
-| --- | --- |
-| val | The style name: 'toner', 'bright', 'monochrome-light', 'toner-flatwood' or 'relief'. An unknown name falls back to the default style. |
-
-**Example**  
-```js
-panel.mapstyle('bright') // switch the style
-
-const style = panel.mapstyle() // gets 'bright'
-```
-<a name="module_PeakFinder.MapPanel..mapstyles"></a>
-
-### PeakFinder.MapPanel~mapstyles() ⇒ <code>Array</code>
-The styles this build can draw the map with, in the order they are meant to be offered. Each entry
-is <code>{ id, name }</code> - the <code>id</code> is what <code>mapstyle()</code> and the
-<code>mapstyle</code> constructor option take, the <code>name</code> is a label to show a person.
-Read it rather than hardcoding a list: a style added or renamed in a later release turns up here on
-its own, and a chooser built from it cannot offer one this build does not have.
-
-**Example**  
-```js
-const styles = panel.mapstyles()
-// [{ id: 'toner', name: 'Toner' }, { id: 'bright', name: 'Bright' }, ...]
-
-const current = panel.mapstyle()
-styles.forEach(function (style) {
-  console.log(style.id === current ? style.name + ' (current)' : style.name)
+panel.init(async function() {
+  // inside here its save to use the panel
+  document.getElementById('file').addEventListener('change', async function(e) {
+    const result = await panel.loadPhoto(e.target.files[0], { lat: 46.62, lng: 8.04 })
+    if (!result.hasLocation) console.log('no GPS in the photo: placed at the fallback position')
+  })
 })
 ```
-<a name="module_PeakFinder.MapPanel..addOverlay"></a>
+<a name="module_PeakFinder.SnapshotPanel..loadPhoto"></a>
 
-### PeakFinder.MapPanel~addOverlay(id, geojson, layersjson, optionsjson)
-Adds a GeoJSON overlay: one source holding the document plus the style layers drawn from it. The
-overlay is identified by <code>id</code> for every later call, and adding an id that already exists
-replaces it. Overlays are drawn above the map style, in the order they were added, and they survive
-a <code>mapstyle</code> change.
+### PeakFinder.SnapshotPanel~loadPhoto(photo, options) ⇒ <code>Promise.&lt;Object&gt;</code>
+Loads a photo into the panel. Its EXIF GPS position and direction (written by phones and most
+cameras with a compass) place the mountain labels; a photo without a position is placed at the
+fallback position of the options, and a photo without a direction faces north until it is aligned
+in adjust mode. JPEG, PNG and WebP photos are supported. The photo is decoded in the browser and
+never uploaded.
 
-<code>layersjson</code> is an array of MapLibre style layers, so the whole expression language is
-available. Only what is specific to the layer needs to be given: the source is bound to this overlay
-and a missing layer id is filled in. Leave it out for a plain 2px outline plus a dot on each point,
-both taking their colour and opacity from each feature's own <code>color</code> and
-<code>opacity</code> properties.
-
-Every layer type the engine draws is available here, <code>circle</code> and <code>symbol</code>
-included - which is what a set of points with names is made of: a circle layer for the dots and a
-symbol layer for the labels, over the same source. A circle layer draws a dot at EVERY vertex it
-sees, so filter it to points when the document also holds lines or polygons.
-
-Points can be clustered, as in MapLibre: with <code>"cluster": true</code> in
-<code>optionsjson</code> the points close to each other on screen are drawn as one point feature,
-rebuilt at every zoom level, until <code>clusterMaxZoom</code>. A cluster carries
-<code>cluster: true</code>, <code>cluster_id</code>, <code>point_count</code> and
-<code>point_count_abbreviated</code> (e.g. '1.2k'), plus whatever <code>clusterProperties</code>
-aggregates over its points, so the layers tell clusters and single points apart with a
-<code>['has', 'point_count']</code> filter. Clusters do not expand on a click by themselves.
-
+**Returns**: <code>Promise.&lt;Object&gt;</code> - Resolves to <code>{ hasLocation, hasHeading, width, height }</code>:
+whether the photo carried its own position and direction, and the size it is shown at. Rejects
+when the photo cannot be decoded or loaded.  
 
 | Param | Type | Description |
 | --- | --- | --- |
-| id | <code>string</code> | The name of the overlay |
-| geojson | <code>string</code> | The GeoJSON document, as text |
-| layersjson | <code>string</code> | The style layers, as text. Optional |
-| optionsjson | <code>string</code> | The source options, as text: a json object taking the options a style's geojson source takes. How the document is tiled: 'minzoom', 'maxzoom', 'buffer' and 'tolerance' - these control simplification and tile extent, not memory: tiles are built on demand, so what a document costs is the document itself. How points are clustered: 'cluster' (true to cluster), 'clusterRadius' (in pixels, default 50), 'clusterMaxZoom' (the last zoom level with clusters, default 17) and 'clusterProperties' (properties aggregated over the points of a cluster: {"name": [operator, expression]}, e.g. {"maxmag": ["max", ["get", "mag"]]}). Optional. |
+| photo | <code>File</code> \| <code>Blob</code> \| <code>ArrayBuffer</code> | The photo, e.g. a file from an html file input |
+| options | <code>Object</code> | Additional settings. Optional |
+| options.lat | <code>number</code> | Latitude of the fallback position, for a photo without GPS position |
+| options.lng | <code>number</code> | Longitude of the fallback position |
+| options.name | <code>string</code> | A name for the viewpoint. Optional |
 
 **Example**  
 ```js
-panel.addOverlay('vfpv3', geojsontext) // default outline, coloured per feature
-
-panel.addOverlay('vfpv3', geojsontext, JSON.stringify([{
-  type: 'line',
-  minzoom: 5,
-  paint: {
-    'line-color': ['get', 'color'],
-    'line-width': 2
-  }
-}]))
-
-// coarse shapes: simplify harder and stop refining early
-panel.addOverlay('vfpv3', geojsontext, undefined, '{"maxzoom":10,"tolerance":1}')
-
-// points with names: a dot per feature, sized and coloured from its own properties, and its name
-// beside it. 'text-allow-overlap' keeps every label on screen instead of dropping the ones that
-// collide - right for a diagnostic layer where a missing dot reads as missing data.
-panel.addOverlay('pois', geojsontext, JSON.stringify([
-  {
-    type: 'circle',
-    filter: ['==', ['geometry-type'], 'Point'],
-    paint: {
-      'circle-color': ['get', 'color'],
-      'circle-radius': ['get', 'radius'],
-      'circle-stroke-width': 2,
-      'circle-stroke-color': '#ffffff'
-    }
-  },
-  {
-    type: 'symbol',
-    layout: {
-      'text-field': ['get', 'name'],
-      'text-font': ['Noto Sans Regular'],
-      'text-size': 12,
-      'text-anchor': 'left',
-      'text-offset': [0.9, 0],
-      'text-allow-overlap': true
-    },
-    paint: {
-      'text-color': '#111111',
-      'text-halo-color': '#ffffff',
-      'text-halo-width': 1.4
-    }
-  }
-]))
-
-// clustered points: a circle per cluster, coloured and sized by its number of points, the number on
-// it, and a dot per point that is not in a cluster
-panel.addOverlay('earthquakes', geojsontext, JSON.stringify([
-  {
-    type: 'circle',
-    filter: ['has', 'point_count'],
-    paint: {
-      'circle-color': ['step', ['get', 'point_count'], '#51bbd6', 100, '#f1f075', 750, '#f28cb1'],
-      'circle-radius': ['step', ['get', 'point_count'], 20, 100, 30, 750, 40]
-    }
-  },
-  {
-    type: 'symbol',
-    filter: ['has', 'point_count'],
-    layout: {
-      'text-field': ['get', 'point_count_abbreviated'],
-      'text-font': ['Noto Sans Bold'],
-      'text-size': 12
-    }
-  },
-  {
-    type: 'circle',
-    filter: ['!', ['has', 'point_count']],
-    paint: {
-      'circle-color': '#11b4da',
-      'circle-radius': 4
-    }
-  }
-]), JSON.stringify({
-  cluster: true,
-  clusterRadius: 50,
-  clusterMaxZoom: 14,
-  clusterProperties: { maxmag: ['max', ['get', 'mag']] }
-}))
+const result = await panel.loadPhoto(file, { lat: 46.62, lng: 8.04 })
+if (!result.hasHeading) panel.adjustMode(true) // let the user align the labels
 ```
-<a name="module_PeakFinder.MapPanel..setOverlayData"></a>
+<a name="module_PeakFinder.SnapshotPanel..setViewpoint"></a>
 
-### PeakFinder.MapPanel~setOverlayData(id, geojson)
-Replaces the overlay's document, keeping its layers and its visibility. Use this rather than
-<code>addOverlay</code> when new data arrives for an overlay that is already on the map.
+### PeakFinder.SnapshotPanel~setViewpoint(latitude, longitude, name)
+Sets the position the photo was taken from, e.g. when the photo has no GPS position or a wrong
+one. The panorama is reloaded for it and the labels are placed anew; a
+'viewpointjourney finished' event follows.
 
 
 | Param | Type | Description |
 | --- | --- | --- |
-| id | <code>string</code> | The name of the overlay |
-| geojson | <code>string</code> | The GeoJSON document, as text |
+| latitude | <code>number</code> |  |
+| longitude | <code>number</code> |  |
+| name | <code>string</code> | The viewpoint name. Optional |
 
 **Example**  
 ```js
-const response = await fetch('/geojson/demorigins?source=vfpv3')
-panel.setOverlayData('vfpv3', await response.text())
+panel.setViewpoint(46.62413, 8.04120, 'Kleine Scheidegg')
 ```
-<a name="module_PeakFinder.MapPanel..showOverlay"></a>
+<a name="module_PeakFinder.SnapshotPanel..adjustMode"></a>
 
-### PeakFinder.MapPanel~showOverlay(id, show)
-Shows or hides an overlay. The document stays loaded, so switching an overlay off and on again
-costs nothing.
+### PeakFinder.SnapshotPanel~adjustMode(val) ⇒ <code>boolean</code>
+Get/set adjust mode. In adjust mode the user aligns the labels with the photo by dragging, by
+pinching (field of view) and by rotating; leaving it with <code>adjustMode(false)</code> keeps the
+new alignment, <code>cancelAdjust()</code> restores the one from before. An 'adjustmode changed'
+event follows every change.
 
+**Returns**: <code>boolean</code> - Whether the panel is in adjust mode  
 
 | Param | Type | Description |
 | --- | --- | --- |
-| id | <code>string</code> | The name of the overlay |
-| show | <code>boolean</code> |  |
+| val | <code>boolean</code> | true to enter, false to leave adjust mode. Optional |
 
 **Example**  
 ```js
-panel.showOverlay('vfpv3', false)
+panel.adjustMode(true) // let the user align the labels
 ```
-<a name="module_PeakFinder.MapPanel..removeOverlay"></a>
+<a name="module_PeakFinder.SnapshotPanel..cancelAdjust"></a>
 
-### PeakFinder.MapPanel~removeOverlay(id)
-Removes an overlay and frees its document.
-
-
-| Param | Type | Description |
-| --- | --- | --- |
-| id | <code>string</code> | The name of the overlay |
-
-<a name="module_PeakFinder.MapPanel..overlays"></a>
-
-### PeakFinder.MapPanel~overlays() ⇒ <code>Array</code>
-Gets the names of the overlays currently on the map, in the order they were added.
-
-**Returns**: <code>Array</code> - the overlay ids (e.g. ['best', 'vfpv3'])  
-<a name="module_PeakFinder.MapPanel..setElevationBand"></a>
-
-### PeakFinder.MapPanel~setElevationBand(lower, upper, options)
-Colours the terrain by elevation: everything at or below <code>lower</code> metres in one colour,
-everything at or above <code>upper</code> metres in another. The terrain in between and the sea
-stay untinted. Pass <code>null</code> for a limit to switch it off; with both off the band is
-removed. The band is drawn below the labels and survives a <code>mapstyle</code> change.
-
-Cheap enough to call on every event of a slider.
-
-
-| Param | Type | Description |
-| --- | --- | --- |
-| lower | <code>number</code> | The lower limit in metres, or null |
-| upper | <code>number</code> | The upper limit in metres, or null |
-| options | <code>Object</code> | Colours. Optional |
-| options.belowColor | <code>string</code> | CSS colour for the terrain below <code>lower</code>. Default: <code>'rgba(42,198,255,0.63)'</code>. <code>#rrggbbaa</code> is not supported |
-| options.aboveColor | <code>string</code> | CSS colour for the terrain above <code>upper</code>. Default: <code>'rgba(255,42,98,0.63)'</code> |
+### PeakFinder.SnapshotPanel~cancelAdjust()
+Leaves adjust mode and restores the alignment from before it was entered.
 
 **Example**  
 ```js
-panel.setElevationBand(1500, 3000)
-
-panel.setElevationBand(null, 2500, { aboveColor: 'rgba(255,160,0,0.75)' })
-
-panel.setElevationBand(null, null) // off
+panel.cancelAdjust()
 ```
-<a name="module_PeakFinder.MapPanel..queryFeatures"></a>
+<a name="module_PeakFinder.SnapshotPanel..resetAdjust"></a>
 
-### PeakFinder.MapPanel~queryFeatures(x, y) ⇒ <code>Array</code>
-Gets the features drawn at a point on the canvas, topmost last. Use it to react to a click - the
-panel draws no popups of its own, so the page decides what to show.
-
-The coordinates are css pixels relative to the canvas, which is what a mouse event's
-<code>offsetX</code>/<code>offsetY</code> give - on a high dpi display they are scaled to the
-canvas' backing store here. <code>source</code> is the overlay the feature came from.
-
-**Returns**: <code>Array</code> - the features (e.g. [{"source":"vfpv3","sourceLayer":"","id":42,"properties":{"name":"N46E008","color":"#89dbec"}}])  
-
-| Param | Type |
-| --- | --- |
-| x | <code>number</code> | 
-| y | <code>number</code> | 
+### PeakFinder.SnapshotPanel~resetAdjust()
+Resets the alignment to the one from the photo's data (EXIF position and direction). Works in
+adjust mode.
 
 **Example**  
 ```js
-canvas.addEventListener('click', function (event) {
-  const hits = panel.queryFeatures(event.offsetX, event.offsetY)
-  if (hits.length) console.log(hits[hits.length - 1].properties.name)
-})
+panel.resetAdjust()
+```
+<a name="module_PeakFinder.SnapshotPanel..contours"></a>
+
+### PeakFinder.SnapshotPanel~contours(val) ⇒ <code>boolean</code>
+Get/set the terrain lines drawn over the photo (and into the export).
+
+**Returns**: <code>boolean</code> - Whether the terrain lines are shown  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| val | <code>boolean</code> | true to show, false to hide the terrain lines. Optional |
+
+**Example**  
+```js
+panel.contours(true)
+```
+<a name="module_PeakFinder.SnapshotPanel..labelScale"></a>
+
+### PeakFinder.SnapshotPanel~labelScale(val) ⇒ <code>number</code>
+Get/set the size of the labels relative to the photo, on the screen and in the export. 1.0 is
+the default; the PeakFinder website offers 0.8 (small), 1.0 (medium) and 1.25 (large).
+
+**Returns**: <code>number</code> - The label scale  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| val | <code>number</code> | The label scale. Optional |
+
+**Example**  
+```js
+panel.labelScale(1.25)
+```
+<a name="module_PeakFinder.SnapshotPanel..camera"></a>
+
+### PeakFinder.SnapshotPanel~camera() ⇒ <code>Object</code>
+Gets the photo's alignment as it is now, also while it is being adjusted: the view direction
+(heading from true north, pitch above the horizon), the roll and the horizontal field of view, all
+in degrees. An empty object before a photo is loaded.
+
+**Returns**: <code>Object</code> - e.g. <code>{"heading":209.5,"pitch":1.2,"roll":-0.4,"fov":62.3}</code>  
+**Example**  
+```js
+const cam = panel.camera()
+console.log(`the photo looks to ${cam.heading} degrees`)
+```
+<a name="module_PeakFinder.SnapshotPanel..exportJpeg"></a>
+
+### PeakFinder.SnapshotPanel~exportJpeg() ⇒ <code>Promise.&lt;Blob&gt;</code>
+Renders the labelled photo, at the photo's resolution, and returns it as a JPEG.
+
+**Returns**: <code>Promise.&lt;Blob&gt;</code> - The JPEG (type 'image/jpeg')  
+**Example**  
+```js
+const jpeg = await panel.exportJpeg()
+const a = document.createElement('a')
+a.href = URL.createObjectURL(jpeg)
+a.download = 'peakfinder.jpg'
+a.click()
 ```
 
 * * *
@@ -854,65 +661,6 @@ Get/set the visibility of the slider button in the lower left corner. Hiding it 
 the sliders it opens (date, time, visibility range, minimal elevation). \
 0: hide, 1: show
 
-
-* * *
-
-## PeakFinder.MapPanel.settings
-
-The following setters and getters manage the settings of the map panel. The panorama settings that
-have no meaning on a map (sun, moon, grid, projection, visibility range, ...) are not available here.
-
-<a name="module_PeakFinder.MapSettings..theme"></a>
-
-### PeakFinder.MapSettings~theme() ⇒ <code>number</code>
-Get/set theme. \
-0: light, 1: dark
-
-**Example**  
-```js
-panel.settings.theme(1) // set to dark
-
-const theme = panel.settings.theme() // gets dark
-```
-<a name="module_PeakFinder.MapSettings..distanceUnit"></a>
-
-### PeakFinder.MapSettings~distanceUnit() ⇒ <code>number</code>
-Get/set distance unit. Changing it reloads the map style, so the elevation labels are redrawn in
-the matching unit. \
-0: metric, 1: imperial
-
-**Example**  
-```js
-panel.settings.distanceUnit(1) // set to imperial
-
-const unit = panel.settings.distanceUnit() // gets imperial
-```
-<a name="module_PeakFinder.MapSettings..showBackButton"></a>
-
-### PeakFinder.MapSettings~showBackButton() ⇒ <code>number</code>
-Get/set the visibility of the back button in the upper left corner. It is hidden by default on an
-embedded map, where there is nothing to go back to. When it is shown, pressing it dispatches the
-'back pressed' event. \
-0: hide, 1: show
-
-**Example**  
-```js
-panel.settings.showBackButton(1) // show the back button
-
-panel.addEventListener('back pressed', function () {
-  history.back()
-})
-```
-<a name="module_PeakFinder.MapSettings..showStartupMarker"></a>
-
-### PeakFinder.MapSettings~showStartupMarker() ⇒ <code>number</code>
-Get/set the visibility of the marker on the position the map opened at. \
-0: hide, 1: show
-
-**Example**  
-```js
-panel.settings.showStartupMarker(0) // hide the marker
-```
 
 * * *
 
