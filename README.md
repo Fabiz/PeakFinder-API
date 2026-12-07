@@ -66,7 +66,7 @@ Check out this example page: [basicexample_iframe.html](https://fabiz.github.io/
 
 This method gives you the most flexibility. You can use Javascript to control the PeakFinder module.
 
-Check out these example pages: [basicexample_canvas.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas.html) (panorama) and [basicexample_canvas_map.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_map.html) (map).
+Check out these example pages: [basicexample_canvas.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas.html) (panorama), [basicexample_canvas_map.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_map.html) (map) and [basicexample_canvas_map_cluster.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_map_cluster.html) (map with a clustered GeoJSON overlay).
 \
 \
 You must do the following steps:
@@ -559,13 +559,21 @@ included - which is what a set of points with names is made of: a circle layer f
 symbol layer for the labels, over the same source. A circle layer draws a dot at EVERY vertex it
 sees, so filter it to points when the document also holds lines or polygons.
 
+Points can be clustered, as in MapLibre: with <code>"cluster": true</code> in
+<code>optionsjson</code> the points close to each other on screen are drawn as one point feature,
+rebuilt at every zoom level, until <code>clusterMaxZoom</code>. A cluster carries
+<code>cluster: true</code>, <code>cluster_id</code>, <code>point_count</code> and
+<code>point_count_abbreviated</code> (e.g. '1.2k'), plus whatever <code>clusterProperties</code>
+aggregates over its points, so the layers tell clusters and single points apart with a
+<code>['has', 'point_count']</code> filter. Clusters do not expand on a click by themselves.
+
 
 | Param | Type | Description |
 | --- | --- | --- |
 | id | <code>string</code> | The name of the overlay |
 | geojson | <code>string</code> | The GeoJSON document, as text |
 | layersjson | <code>string</code> | The style layers, as text. Optional |
-| optionsjson | <code>string</code> | How the document is tiled, as text: a json object taking any of 'minzoom', 'maxzoom', 'buffer' and 'tolerance' - the same options a style's geojson source takes. Optional. These control simplification and tile extent, not memory: tiles are built on demand, so what a document costs is the document itself. |
+| optionsjson | <code>string</code> | The source options, as text: a json object taking the options a style's geojson source takes. How the document is tiled: 'minzoom', 'maxzoom', 'buffer' and 'tolerance' - these control simplification and tile extent, not memory: tiles are built on demand, so what a document costs is the document itself. How points are clustered: 'cluster' (true to cluster), 'clusterRadius' (in pixels, default 50), 'clusterMaxZoom' (the last zoom level with clusters, default 17) and 'clusterProperties' (properties aggregated over the points of a cluster: {"name": [operator, expression]}, e.g. {"maxmag": ["max", ["get", "mag"]]}). Optional. |
 
 **Example**  
 ```js
@@ -614,6 +622,41 @@ panel.addOverlay('pois', geojsontext, JSON.stringify([
     }
   }
 ]))
+
+// clustered points: a circle per cluster, coloured and sized by its number of points, the number on
+// it, and a dot per point that is not in a cluster
+panel.addOverlay('earthquakes', geojsontext, JSON.stringify([
+  {
+    type: 'circle',
+    filter: ['has', 'point_count'],
+    paint: {
+      'circle-color': ['step', ['get', 'point_count'], '#51bbd6', 100, '#f1f075', 750, '#f28cb1'],
+      'circle-radius': ['step', ['get', 'point_count'], 20, 100, 30, 750, 40]
+    }
+  },
+  {
+    type: 'symbol',
+    filter: ['has', 'point_count'],
+    layout: {
+      'text-field': ['get', 'point_count_abbreviated'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 12
+    }
+  },
+  {
+    type: 'circle',
+    filter: ['!', ['has', 'point_count']],
+    paint: {
+      'circle-color': '#11b4da',
+      'circle-radius': 4
+    }
+  }
+]), JSON.stringify({
+  cluster: true,
+  clusterRadius: 50,
+  clusterMaxZoom: 14,
+  clusterProperties: { maxmag: ['max', ['get', 'mag']] }
+}))
 ```
 <a name="module_PeakFinder.MapPanel..setOverlayData"></a>
 

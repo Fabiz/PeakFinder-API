@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=0"
+    />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <link rel="stylesheet" href="example.css" />
+
+    <!-- <script async type="text/javascript" src="http://localhost:3000/script/peakfinder.1.0.min.js"></script>  -->
+    <script async type="text/javascript" src="https://www.peakfinder.com/script/peakfinder.1.0.min.js"></script>
+  </head>
+
+  <body>
+    <div class="container">
+      <header>
+        <img
+          id="logo"
+          src="https://www.peakfinder.com/peakfinder.svg"
+          alt="PeakFinder Logo"
+          title="PeakFinder Logo"
+          height="30"
+          width="208"
+        />
+        <br />
+        Map Cluster Demo Page
+      </header>
+
+      <div class="content">
+        <canvas id="pfcanvas" oncontextmenu="event.preventDefault()"> </canvas>
+
+        <div id="pfcanvasprogress">
+          <div class="spinner" id="spinner">
+            <div class="bounce1"></div>
+            <div class="bounce2"></div>
+            <div class="bounce3"></div>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <button id="toggle">Hide</button>
+        <button id="strong">Only magnitude 4+</button>
+        <button id="all">All earthquakes</button>
+        <button id="remove">Remove</button>
+        <span id="info">Click a cluster or an earthquake</span>
+      </footer>
+    </div>
+
+    <script type="text/javascript">
+
+      // the earthquakes of the maplibre cluster example (one month of USGS data, a point
+      // feature per earthquake with its magnitude in the 'mag' property)
+      const EARTHQUAKES_URL = 'https://maplibre.org/maplibre-gl-js/docs/assets/earthquakes.geojson'
+
+      // the source options: cluster the points. 'clusterRadius' is the radius of a cluster in
+      // pixels, above 'clusterMaxZoom' every point is drawn on its own. 'clusterProperties' adds
+      // properties to each cluster, aggregated over its points: here the strongest magnitude.
+      const CLUSTER_OPTIONS = {
+        cluster: true,
+        clusterRadius: 50,
+        clusterMaxZoom: 14,
+        clusterProperties: {
+          maxmag: ['max', ['get', 'mag']]
+        }
+      }
+
+      // the style layers. a cluster is a point feature with a 'point_count' property, so the
+      // layers tell clusters and single points apart by filtering on it.
+      const CLUSTER_LAYERS = [
+        {
+          // the clusters: a circle coloured and sized by the number of points it holds
+          id: 'clusters',
+          type: 'circle',
+          filter: ['has', 'point_count'],
+          paint: {
+            'circle-color': ['step', ['get', 'point_count'], '#51bbd6', 100, '#f1f075', 750, '#f28cb1'],
+            'circle-radius': ['step', ['get', 'point_count'], 20, 100, 30, 750, 40],
+            'circle-stroke-width': 1,
+            'circle-stroke-color': '#ffffff'
+          }
+        },
+        {
+          // the number of points on each cluster
+          id: 'cluster-count',
+          type: 'symbol',
+          filter: ['has', 'point_count'],
+          layout: {
+            'text-field': ['get', 'point_count_abbreviated'],
+            'text-font': ['Noto Sans Bold'],
+            'text-size': 12,
+            'text-allow-overlap': true
+          }
+        },
+        {
+          // the earthquakes not in a cluster
+          id: 'unclustered-point',
+          type: 'circle',
+          filter: ['!', ['has', 'point_count']],
+          paint: {
+            'circle-color': '#11b4da',
+            'circle-radius': 4,
+            'circle-stroke-width': 1,
+            'circle-stroke-color': '#ffffff'
+          }
+        }
+      ]
+
+      window.onload = () => {
+
+        if (PeakFinder.utils.caniuse()) {
+
+          let panel = new PeakFinder.MapPanel({
+            canvasid: 'pfcanvas',
+            locale: 'en',
+            mapstyle: 'bright',
+            lat: 40.67,
+            lng: -103.59,
+            zoom: 3
+          }) // attach to canvas
+
+          panel.init(async function() {
+            console.log('ready')
+
+            const response = await fetch(EARTHQUAKES_URL)
+            const earthquakes = await response.json()
+
+            // add the overlay: the document as text, the layers and the options as json text
+            panel.addOverlay(
+              'earthquakes',
+              JSON.stringify(earthquakes),
+              JSON.stringify(CLUSTER_LAYERS),
+              JSON.stringify(CLUSTER_OPTIONS)
+            )
+
+            console.log(`overlays: ${JSON.stringify(panel.overlays())}`)
+
+            // show / hide: the document stays loaded
+            let visible = true
+            document.getElementById('toggle').onclick = function () {
+              visible = !visible
+              panel.showOverlay('earthquakes', visible)
+              this.textContent = visible ? 'Hide' : 'Show'
+            }
+
+            // new data for the same overlay: the layers, the cluster options and the visibility
+            // are kept, the clusters are rebuilt
+            document.getElementById('strong').onclick = function () {
+              panel.setOverlayData('earthquakes', JSON.stringify({
+                type: 'FeatureCollection',
+                features: earthquakes.features.filter(f => f.properties.mag >= 4)
+              }))
+            }
+
+            // adding an id that already exists replaces the overlay
+            document.getElementById('all').onclick = function () {
+              panel.addOverlay(
+                'earthquakes',
+                JSON.stringify(earthquakes),
+                JSON.stringify(CLUSTER_LAYERS),
+                JSON.stringify(CLUSTER_OPTIONS)
+              )
+              visible = true
+              document.getElementById('toggle').textContent = 'Hide'
+            }
+
+            document.getElementById('remove').onclick = function () {
+              panel.removeOverlay('earthquakes')
+            }
+
+            // the panel draws no popups: the page asks what is under the click
+            document.getElementById('pfcanvas').addEventListener('click', function (event) {
+              const hits = panel.queryFeatures(event.offsetX, event.offsetY)
+                .filter(hit => hit.source === 'earthquakes')
+              if (!hits.length) return
+
+              const properties = hits[hits.length - 1].properties
+              document.getElementById('info').textContent = properties.point_count
+                ? `${properties.point_count} earthquakes, strongest magnitude ${properties.maxmag}`
+                : `magnitude ${properties.mag}`
+            })
+          })
+        }
+        else { // !caniuse
+
+        }
+      }
+    </script>
+  </body>
+</html>
