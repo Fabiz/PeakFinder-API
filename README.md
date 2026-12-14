@@ -62,7 +62,7 @@ Check out this example page: [basicexample_iframe.html](https://fabiz.github.io/
 
 This method gives you the most flexibility. You can use Javascript to control the PeakFinder module.
 
-Check out these example pages: [basicexample_canvas.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas.html) (panorama) and [basicexample_canvas_snapshot.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_snapshot.html) (a photo with the mountain names; it opens with a sample photo, or open your own).
+Check out these example pages: [basicexample_canvas.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas.html) (panorama), [basicexample_canvas_snapshot.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_snapshot.html) (a photo with the mountain names; it opens with a sample photo, or open your own) and [basicexample_canvas_pointat.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_pointat.html) (what is under the mouse, with the telescope disabled).
 \
 \
 You must do the following steps:
@@ -238,6 +238,36 @@ document.getElementById('update').addEventListener('click', function () {
   panel.updateData()
 })
 ```
+<a name="module_PeakFinder..pointAt"></a>
+
+### PeakFinder~pointAt(x, y) ⇒ <code>Object</code>
+Gets what is at a point of the canvas: the direction and, where the line of sight meets the
+terrain, that point of the terrain - the values the telescope shows. Works on the PanoramaPanel and
+the SnapshotPanel. Use it e.g. with the <code>disabletelescope</code> option to show your own
+information under the mouse.
+
+The coordinates are css pixels relative to the canvas, which is what a mouse event's
+<code>offsetX</code>/<code>offsetY</code> give. The result is computed on the call and is cheap
+enough for every mouse move.
+
+**Returns**: <code>Object</code> - <code>{ azimuth, altitude }</code> in degrees (azimuth from true north, altitude
+above the horizon), plus where there is terrain <code>distance</code> (meters),
+<code>elevation</code> (meters), <code>elevationDiff</code> (meters, relative to the viewpoint's eye
+height), <code>lat</code> and <code>lng</code>. null while no panorama is shown.  
+
+| Param | Type |
+| --- | --- |
+| x | <code>number</code> | 
+| y | <code>number</code> | 
+
+**Example**  
+```js
+canvas.addEventListener('mousemove', function (event) {
+  const p = panel.pointAt(event.offsetX, event.offsetY)
+  if (p && p.distance !== undefined)
+    console.log(`${p.azimuth.toFixed(1)}° ${(p.distance / 1000).toFixed(1)} km ${Math.round(p.elevation)} m`)
+})
+```
 <a name="module_PeakFinder..init"></a>
 
 ### PeakFinder~init(callback)
@@ -296,6 +326,7 @@ Constructor: Initialization of the PeakFinder PanoramaPanel. Pass the options in
 | bgcolor | <code>string</code> | A custom color for the background/sky. Normally the sky is white. For another color use the format '#rrggbb' (e.g. #87CEEB for sky color). |
 | theme | <code>string</code> | 'dark' for dark-theme. otherwise 'light' theme will be shown |
 | disableinfosheets | <code>boolean</code> | Disables showing the poi infosheet or the viewpoint infosheet when the users click on a peak label or the viewpoint |
+| disabletelescope | <code>boolean</code> | Disables the telescope that opens when the user clicks on the terrain. Use <code>pointAt</code> to show your own information instead |
 
 **Example**  
 ```js
@@ -410,6 +441,7 @@ Constructor: Initialization of the PeakFinder SnapshotPanel. Pass the options in
 | canvasid | <code>string</code> | The id of the html canvas element. Default: 'canvas' |
 | locale | <code>string</code> | The language locale of the module. Default: 'en'. Supported locales: en,de,fr,it,es,pt,ja,ko,zh-Hans,zh-Hant,nl,da,sv,nb,ca,pl,cs,sk,ro,ru,uk |
 | theme | <code>string</code> | 'dark' for dark-theme. otherwise 'light' theme will be shown |
+| disabletelescope | <code>boolean</code> | Disables the telescope that opens when the user clicks on the terrain. Use <code>pointAt</code> to show your own information instead |
 
 **Example**  
 ```js

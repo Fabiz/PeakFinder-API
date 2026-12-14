@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=0"
+    />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <link rel="stylesheet" href="example.css" />
+
+    <!-- <script async type="text/javascript" src="http://localhost:3000/script/peakfinder.1.0.min.js"></script>  -->
+    <script async type="text/javascript" src="https://www.peakfinder.com/script/peakfinder.1.0.min.js"></script>
+
+    <style>
+      #pointinfo {
+        position: absolute;
+        display: none;
+        padding: 6px 10px;
+        border-radius: 4px;
+        background: rgba(0, 0, 0, 0.7);
+        color: #fff;
+        font-size: 80%;
+        line-height: 1.5;
+        white-space: nowrap;
+        pointer-events: none; /* the mouse stays on the canvas */
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="container">
+      <header>
+        <img
+          id="logo"
+          src="https://www.peakfinder.com/peakfinder.svg"
+          alt="PeakFinder Logo"
+          title="PeakFinder Logo"
+          height="30"
+          width="208"
+        />
+        <br />
+        Demo Page: what is under the mouse (telescope disabled)
+      </header>
+
+      <div class="content">
+        <canvas id="pfcanvas" oncontextmenu="event.preventDefault()"> </canvas>
+
+        <div id="pointinfo"></div>
+
+        <div id="pfcanvasprogress">
+          <div class="spinner" id="spinner">
+            <div class="bounce1"></div>
+            <div class="bounce2"></div>
+            <div class="bounce3"></div>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <p>Move the mouse over the panorama, or tap it on a touch screen</p>
+      </footer>
+    </div>
+
+    <script type="text/javascript">
+      window.onload = () => {
+        if (!PeakFinder.utils.caniuse()) return
+
+        const canvas = document.getElementById('pfcanvas')
+        const info = document.getElementById('pointinfo')
+
+        let panel = new PeakFinder.PanoramaPanel({
+          canvasid: 'pfcanvas',
+          locale: 'en',
+          disabletelescope: true // a click on the terrain opens no telescope
+        }) // attach to canvas
+
+        function showPoint(x, y) {
+          const p = panel.pointAt(x, y) // css pixels relative to the canvas
+          if (!p) {
+            info.style.display = 'none'
+            return
+          }
+
+          let html = `Azimuth ${p.azimuth.toFixed(1)}°, altitude ${p.altitude.toFixed(1)}°`
+          if (p.distance !== undefined) {
+            const diff = Math.round(p.elevationDiff)
+            html +=
+              `<br>Distance ${(p.distance / 1000).toFixed(1)} km` +
+              `<br>Elevation ${Math.round(p.elevation)} m (${diff >= 0 ? '+' : ''}${diff} m)` +
+              `<br>${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`
+          } else {
+            html += '<br>Sky'
+          }
+          info.innerHTML = html
+
+          // next to the mouse, inside the canvas
+          info.style.display = 'block'
+          const left = Math.min(x + 16, canvas.clientWidth - info.offsetWidth - 4)
+          const top = Math.min(y + 16, canvas.clientHeight - info.offsetHeight - 4)
+          info.style.left = `${Math.max(4, left)}px`
+          info.style.top = `${Math.max(4, top)}px`
+        }
+
+        panel.init(function () {
+          panel.loadViewpoint(46.53722, 8.1261, 'Finsteraarhorn')
+
+          panel.addEventListener('viewpointjourney finished', function (vp) {
+            console.log(`viewpoint ready ${JSON.stringify(vp)}`)
+            panel.azimut(209.0, 2.0)
+            panel.altitude(1.0, 1.0)
+            panel.fieldofview(45.0, 2.0)
+          })
+
+          // pointAt() is synchronous and cheap: call it on every move
+          canvas.addEventListener('mousemove', (e) => showPoint(e.offsetX, e.offsetY))
+          canvas.addEventListener('mouseleave', () => (info.style.display = 'none'))
+
+          // touch screens have no hover: show the point that was tapped
+          canvas.addEventListener('pointerup', (e) => {
+            if (e.pointerType !== 'mouse') showPoint(e.offsetX, e.offsetY)
+          })
+        })
+      }
+    </script>
+  </body>
+</html>
