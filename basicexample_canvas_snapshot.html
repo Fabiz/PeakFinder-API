@@ -11,6 +11,67 @@
 
     <!-- <script async type="text/javascript" src="http://localhost:3000/script/peakfinder.1.0.min.js"></script>  -->
     <script async type="text/javascript" src="https://www.peakfinder.com/script/peakfinder.1.0.min.js"></script>
+
+    <style>
+      .toolbar {
+        flex-shrink: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 20px;
+        font-size: 90%;
+      }
+      .toolbar button,
+      .toolbar select,
+      .toolbar label.button {
+        font-size: 100%;
+        padding: 4px 10px;
+        border: 1px solid #bbb;
+        border-radius: 4px;
+        background: #fff;
+        cursor: pointer;
+      }
+      .toolbar button:disabled,
+      .toolbar select:disabled {
+        cursor: default;
+        opacity: 0.5;
+      }
+      .toolbar button.active {
+        background: #555;
+        border-color: #555;
+        color: #fff;
+      }
+      .toolbar input[type='file'] {
+        display: none;
+      }
+      .toolbar .separator {
+        width: 1px;
+        height: 20px;
+        background: #ccc;
+      }
+      #status {
+        color: #555;
+        margin-left: auto;
+      }
+      .content.dragover {
+        outline: 3px dashed #555;
+        outline-offset: -6px;
+      }
+      #hint {
+        position: absolute;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        padding: 6px 12px;
+        border-radius: 4px;
+        background: rgba(0, 0, 0, 0.6);
+        color: #fff;
+        font-size: 85%;
+        pointer-events: none;
+        display: none;
+      }
+    </style>
   </head>
 
   <body>
@@ -29,15 +90,28 @@
       </header>
 
       <div class="toolbar">
+        <label class="button" for="file">Open your photo…</label>
         <input type="file" id="file" accept="image/jpeg,image/png,image/webp" />
+        <span class="separator"></span>
         <button id="adjust" disabled>Adjust</button>
+        <button id="cancel" disabled>Cancel</button>
+        <button id="reset" disabled>Reset</button>
+        <span class="separator"></span>
         <button id="contours" disabled>Terrain lines</button>
+        <select id="labelscale" disabled title="Label size">
+          <option value="0.8">Small labels</option>
+          <option value="1.0" selected>Medium labels</option>
+          <option value="1.25">Large labels</option>
+        </select>
+        <span class="separator"></span>
         <button id="save" disabled>Save JPEG</button>
-        <span id="status">Choose a photo of mountains</span>
+        <span id="status">Loading…</span>
       </div>
 
-      <div class="content">
+      <div class="content" id="content">
         <canvas id="pfcanvas" oncontextmenu="event.preventDefault()"> </canvas>
+
+        <div id="hint">Drag to move, pinch or scroll to zoom, two fingers to rotate</div>
 
         <div id="pfcanvasprogress">
           <div class="spinner" id="spinner">
@@ -49,78 +123,160 @@
       </div>
 
       <footer>
-        <p>Footer</p>
+        <p>Sample photo: Fluebrig, Switzerland. Your own photos are processed in the browser and never uploaded.</p>
       </footer>
     </div>
 
     <script type="text/javascript">
-      window.onload = () => {
-        if (!PeakFinder.utils.caniuse()) return
+      // the photo the page opens with; it carries its position and direction
+      const SAMPLE_PHOTO = 'PF_fluebrig.jpg'
 
-        const status = document.getElementById('status')
-        const adjust = document.getElementById('adjust')
-        const contours = document.getElementById('contours')
-        const save = document.getElementById('save')
+      // where a photo without GPS position is shown from
+      const FALLBACK_VIEWPOINT = { lat: 46.58508, lng: 7.96128, name: 'Kleine Scheidegg' }
+
+      window.onload = () => {
+        if (!PeakFinder.utils.caniuse()) {
+          document.getElementById('status').textContent =
+            'Your browser does not support WebGL2 / WebAssembly'
+          return
+        }
+
+        const $ = (id) => document.getElementById(id)
+        const status = $('status')
+        const progress = $('pfcanvasprogress')
+        const hint = $('hint')
+        const content = $('content')
+        const photoButtons = ['adjust', 'reset', 'contours', 'labelscale', 'save'].map($)
 
         let panel = new PeakFinder.SnapshotPanel({
           canvasid: 'pfcanvas',
           locale: 'en'
         }) // attach to canvas
+        window.panel = panel // to try the API in the browser console
 
-        panel.init(function () {
-          // the button follows adjust mode, whoever changed it
+        function busy(text) {
+          status.textContent = text
+          progress.style.display = text ? 'block' : 'none'
+        }
+
+        // a note about the loaded photo, e.g. that it had no GPS position
+        let photoNote = ''
+        // whether the mountains for the photo's viewpoint are loaded: the event may come before
+        // loadPhoto() resolves
+        let viewpointReady = false
+
+        // the status line when nothing is going on: the note and the photo's alignment
+        function idleStatus() {
+          const cam = panel.camera()
+          const alignment =
+            cam.heading === undefined
+              ? ''
+              : `Looking ${cam.heading.toFixed(1)}°, field of view ${cam.fov.toFixed(1)}°`
+          return [photoNote, alignment].filter(Boolean).join(' · ')
+        }
+
+        // loads a File, Blob or ArrayBuffer into the panel
+        async function showPhoto(photo) {
+          if (panel.adjustMode()) panel.cancelAdjust()
+          photoNote = ''
+          viewpointReady = false
+          busy('Loading photo…')
+          try {
+            const result = await panel.loadPhoto(photo, FALLBACK_VIEWPOINT)
+            photoButtons.forEach((b) => (b.disabled = false))
+
+            if (!result.hasLocation) {
+              photoNote = `No GPS position in the photo: shown from ${FALLBACK_VIEWPOINT.name}`
+            } else if (!result.hasHeading) {
+              photoNote = 'No direction in the photo: align the labels'
+              panel.adjustMode(true)
+            } else {
+              photoNote = ''
+            }
+            busy('')
+            status.textContent = viewpointReady ? idleStatus() : 'Loading the mountains…'
+          } catch (error) {
+            busy('')
+            status.textContent = error.message
+          }
+        }
+
+        panel.init(async function () {
+          // the toolbar follows adjust mode, whoever changed it
           panel.addEventListener('adjustmode changed', function (on) {
-            adjust.textContent = on ? 'Done' : 'Adjust'
+            $('adjust').textContent = on ? 'Done' : 'Adjust'
+            $('adjust').classList.toggle('active', on)
+            $('cancel').disabled = !on
+            $('save').disabled = on
+            hint.style.display = on ? 'block' : 'none'
+            // the alignment after cancelAdjust() is in place a moment after the event
+            if (!on) setTimeout(() => (status.textContent = idleStatus()), 250)
           })
 
           panel.addEventListener('viewpointjourney finished', function (vp) {
             console.log(`viewpoint ready ${JSON.stringify(vp)}`)
+            viewpointReady = true
+            busy('')
+            status.textContent = idleStatus()
           })
 
-          document.getElementById('file').addEventListener('change', async function (e) {
-            if (!e.target.files.length) return
-            status.textContent = 'Loading...'
-            try {
-              // a photo without GPS position is placed at Kleine Scheidegg
-              const result = await panel.loadPhoto(e.target.files[0], {
-                lat: 46.58508,
-                lng: 7.96128,
-                name: 'Kleine Scheidegg'
-              })
+          // toolbar
+          $('adjust').addEventListener('click', () => panel.adjustMode(!panel.adjustMode()))
+          $('cancel').addEventListener('click', () => panel.cancelAdjust())
+          $('reset').addEventListener('click', () => {
+            if (!panel.adjustMode()) panel.adjustMode(true)
+            panel.resetAdjust()
+          })
+          $('contours').addEventListener('click', () => {
+            const on = !panel.contours()
+            panel.contours(on)
+            $('contours').classList.toggle('active', on)
+          })
+          $('labelscale').addEventListener('change', (e) => {
+            panel.labelScale(parseFloat(e.target.value))
+          })
 
-              adjust.disabled = contours.disabled = save.disabled = false
-              if (!result.hasLocation) {
-                status.textContent = 'The photo has no GPS position: shown from Kleine Scheidegg'
-              } else if (!result.hasHeading) {
-                status.textContent = 'The photo has no direction: align the labels by dragging'
-                panel.adjustMode(true)
-              } else {
-                status.textContent = ''
-              }
-            } catch (error) {
-              status.textContent = error.message
+          $('save').addEventListener('click', async () => {
+            busy('Exporting…')
+            try {
+              const jpeg = await panel.exportJpeg()
+              const a = document.createElement('a')
+              a.href = URL.createObjectURL(jpeg)
+              a.download = 'peakfinder.jpg'
+              a.click()
+              setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+            } finally {
+              busy('')
+              status.textContent = idleStatus()
             }
           })
 
-          adjust.addEventListener('click', function () {
-            panel.adjustMode(!panel.adjustMode())
+          // your own photo: from the file input or dropped onto the canvas
+          $('file').addEventListener('change', (e) => {
+            if (e.target.files.length) showPhoto(e.target.files[0])
+            e.target.value = '' // the same file can be chosen again
+          })
+          content.addEventListener('dragover', (e) => {
+            e.preventDefault()
+            content.classList.add('dragover')
+          })
+          content.addEventListener('dragleave', () => content.classList.remove('dragover'))
+          content.addEventListener('drop', (e) => {
+            e.preventDefault()
+            content.classList.remove('dragover')
+            const file = e.dataTransfer.files[0]
+            if (file && file.type.startsWith('image/')) showPhoto(file)
           })
 
-          contours.addEventListener('click', function () {
-            panel.contours(!panel.contours())
-          })
-
-          save.addEventListener('click', async function () {
-            status.textContent = 'Exporting...'
-            const jpeg = await panel.exportJpeg()
-            status.textContent = ''
-
-            const a = document.createElement('a')
-            a.href = URL.createObjectURL(jpeg)
-            a.download = 'peakfinder.jpg'
-            a.click()
-            setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-          })
+          // start with the sample photo
+          try {
+            const response = await fetch(SAMPLE_PHOTO)
+            if (!response.ok) throw new Error(`${SAMPLE_PHOTO}: ${response.status}`)
+            await showPhoto(await response.blob())
+          } catch (error) {
+            busy('')
+            status.textContent = `Cannot load the sample photo (${error.message}): open your own`
+          }
         })
       }
     </script>
