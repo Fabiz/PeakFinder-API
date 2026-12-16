@@ -62,7 +62,7 @@ Check out this example page: [basicexample_iframe.html](https://fabiz.github.io/
 
 This method gives you the most flexibility. You can use Javascript to control the PeakFinder module.
 
-Check out these example pages: [basicexample_canvas.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas.html) (panorama), [basicexample_canvas_snapshot.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_snapshot.html) (a photo with the mountain names; it opens with a sample photo, or open your own) and [basicexample_canvas_pointat.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_pointat.html) (what is under the mouse, with the telescope disabled).
+Check out these example pages: [basicexample_canvas.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas.html) (panorama), [basicexample_canvas_snapshot.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_snapshot.html) (a photo with the mountain names; it opens with a sample photo, or open your own), [basicexample_canvas_pointat.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_pointat.html) (what is under the mouse, with the telescope disabled) and [extendedexample_locationtracking.html](https://fabiz.github.io/PeakFinder-API/extendedexample_locationtracking.html) (photos beside a map of where they look; the telescope's crosshairs as a dot on the map).
 \
 \
 You must do the following steps:
@@ -179,12 +179,16 @@ The PanoramaPanel supports the following events:
 - 'sun changed': sun times have beeen changed. 
 - 'moon changed': moon times have beeen changed. 
 - 'poiinfo show': user has clicked to a peak name or uses the telescope. 
+- 'telescope changed': the telescope was opened, moved or closed. The event data is what
+  <code>telescope.center()</code> returns: null when it was closed.
 
 The SnapshotPanel supports these:
 - 'viewpointjourney finished': the panorama for the photo's viewpoint has been loaded. The event
   data holds the viewpoint.
 - 'adjustmode changed': adjust mode was entered (true) or left (false), by a function call or by
   the user.
+- 'telescope changed': the telescope was opened, moved or closed. The event data is what
+  <code>telescope.center()</code> returns: null when it was closed.
 
 
 | Param | Type | Description |
@@ -442,6 +446,7 @@ Constructor: Initialization of the PeakFinder SnapshotPanel. Pass the options in
 | locale | <code>string</code> | The language locale of the module. Default: 'en'. Supported locales: en,de,fr,it,es,pt,ja,ko,zh-Hans,zh-Hant,nl,da,sv,nb,ca,pl,cs,sk,ro,ru,uk |
 | theme | <code>string</code> | 'dark' for dark-theme. otherwise 'light' theme will be shown |
 | disabletelescope | <code>boolean</code> | Disables the telescope that opens when the user clicks on the terrain. Use <code>pointAt</code> to show your own information instead |
+| disableinfosheets | <code>boolean</code> | Disables the peak info sheet, which opens when the user clicks on a peak label or when the telescope's crosshairs reach a peak, and the viewpoint info sheet. Use the 'telescope changed' event to show your own information instead |
 
 **Example**  
 ```js
@@ -483,6 +488,33 @@ when the photo cannot be decoded or loaded.
 ```js
 const result = await panel.loadPhoto(file, { lat: 46.62, lng: 8.04 })
 if (!result.hasHeading) panel.adjustMode(true) // let the user align the labels
+```
+<a name="module_PeakFinder.SnapshotPanel..updatePhoto"></a>
+
+### PeakFinder.SnapshotPanel~updatePhoto(photo) ⇒ <code>Promise.&lt;boolean&gt;</code>
+Replaces the loaded photo with a new frame from the same camera, e.g. a webcam image every few
+seconds. Only the pixels change: the viewpoint, the alignment, the labels, the zoom and an open
+telescope stay as they are, and no panorama is loaded (no 'viewpointjourney finished' event).
+Load the first frame with <code>loadPhoto</code> (with the camera's alignment in the photo or its
+sidecar). A frame is shown at the size of that first photo, so it must have the same aspect
+ratio; a frame of a different camera position or direction needs <code>loadPhoto</code>. A frame
+whose decoding finishes after a newer one's is dropped.
+
+**Returns**: <code>Promise.&lt;boolean&gt;</code> - Resolves to true when the frame is shown, false when a newer frame
+came first. Rejects without a loaded photo, when the frame cannot be decoded or has another aspect
+ratio.  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| photo | <code>File</code> \| <code>Blob</code> \| <code>ArrayBuffer</code> \| <code>ImageBitmap</code> | The new frame |
+
+**Example**  
+```js
+await panel.loadPhoto(await (await fetch('webcam.jpg')).blob())
+setInterval(async () => {
+  const frame = await (await fetch('webcam.jpg', { cache: 'no-store' })).blob()
+  await panel.updatePhoto(frame)
+}, 5000)
 ```
 <a name="module_PeakFinder.SnapshotPanel..setViewpoint"></a>
 
@@ -553,6 +585,41 @@ Get/set the terrain lines drawn over the photo (and into the export).
 **Example**  
 ```js
 panel.contours(true)
+```
+<a name="module_PeakFinder.SnapshotPanel..terrainOpacity"></a>
+
+### PeakFinder.SnapshotPanel~terrainOpacity(val) ⇒ <code>number</code>
+Get/set how strongly the terrain overlay (the terrain lines drawn over the photo) shows, on the
+screen and in the export: from 0 (not at all) to 1 (fully, the default). The overlay shows while
+the user drags or zooms, and all the time with <code>contours(true)</code>. Kept when another
+photo is loaded.
+
+**Returns**: <code>number</code> - The opacity  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| val | <code>number</code> | The opacity, 0..1. Optional |
+
+**Example**  
+```js
+panel.contours(true)
+panel.terrainOpacity(0.5)
+```
+<a name="module_PeakFinder.SnapshotPanel..showPois"></a>
+
+### PeakFinder.SnapshotPanel~showPois(val) ⇒ <code>boolean</code>
+Get/set display of the peak labels and the other POIs (huts, lakes, ...) on the photo, on the
+screen and in the export. Hidden ones cannot be clicked; the telescope still works.
+
+**Returns**: <code>boolean</code> - Whether they are shown  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| val | <code>boolean</code> | true to show (the default), false to hide them. Optional |
+
+**Example**  
+```js
+panel.showPois(false)
 ```
 <a name="module_PeakFinder.SnapshotPanel..labelScale"></a>
 
@@ -657,6 +724,13 @@ Get/set display of the moon ecliptic. \
 ### PeakFinder.Settings~showGrid() ⇒ <code>number</code>
 Get/set display of the coordinate grid. \
 0: hide, 1: show
+
+<a name="module_PeakFinder.Settings..showPois"></a>
+
+### PeakFinder.Settings~showPois() ⇒ <code>number</code>
+Get/set display of the peak labels and the other POIs (huts, lakes, ...). Hidden ones cannot be
+clicked; the telescope still works. On the SnapshotPanel use <code>panel.showPois()</code>. \
+0: hide, 1: show (default)
 
 <a name="module_PeakFinder.Settings..visibilityRange"></a>
 
@@ -853,6 +927,23 @@ Get the distance of the telecope center
 Get the elevation of the telecope center
 
 **Returns**: <code>Number</code> - elevation  
+<a name="module_PeakFinder.Telescope..center"></a>
+
+### PeakFinder.Telescope~center() ⇒ <code>Object</code>
+Gets what the telescope's crosshairs point at. The 'telescope changed' event delivers the same
+whenever the telescope is opened, moved or closed. Works on the PanoramaPanel and the SnapshotPanel.
+
+**Returns**: <code>Object</code> - null while the telescope is closed, else <code>{ azimuth, altitude }</code> in
+degrees, plus where the line of sight meets the terrain <code>distance</code> (meters),
+<code>elevation</code> (meters), <code>elevationDiff</code> (meters, relative to the viewpoint's eye
+height), <code>lat</code> and <code>lng</code>, and <code>poi</code> when the crosshairs mark a peak
+(<code>{ id, name, elev, dist, azi, wgs }</code>, as the 'poiinfo show' event).  
+**Example**  
+```js
+panel.addEventListener('telescope changed', function (center) {
+  if (center && center.lat !== undefined) console.log(`the telescope shows ${center.lat}, ${center.lng}`)
+})
+```
 
 * * *
 

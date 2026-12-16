@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=0" />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <title>PeakFinder: photos with a map of where they look</title>
+    <link rel="stylesheet" href="example.css" />
+
+    <!-- <script async type="text/javascript" src="http://localhost:3000/script/peakfinder.1.0.min.js"></script>  -->
+    <script async type="text/javascript" src="https://www.peakfinder.com/script/peakfinder.1.0.min.js"></script>
+
+    <style>
+      :root {
+        --pink: #f40f97;
+        --blue: #1e7bff;
+      }
+      header {
+        height: auto;
+        padding: 10px 20px;
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 16px;
+      }
+      header .title {
+        color: #555;
+      }
+
+      /* the photo on the left, the map and details on the right, the photos below */
+      .viewer {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        border-top: 1px solid #ddd;
+      }
+      .main {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+      }
+      .stage {
+        position: relative;
+        flex: 1 1 auto;
+        min-width: 0;
+        background: #111;
+      }
+      .side {
+        flex: 0 0 320px;
+        min-height: 0;
+        overflow-y: auto;
+        box-sizing: border-box;
+        padding: 12px;
+        border-left: 1px solid #ddd;
+        background: #fff;
+      }
+      .map {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 1;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #eee;
+        margin-bottom: 12px;
+      }
+      .details {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 10px;
+        margin: 0 0 12px;
+        font-size: 13px;
+      }
+      .details dt {
+        color: #888;
+      }
+      .details dd {
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        font-size: 12px;
+        color: #555;
+      }
+      .legend span::before {
+        content: '';
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 5px;
+        border-radius: 50%;
+        border: 2px solid #fff;
+        box-shadow: 0 0 0 1px #ccc;
+        vertical-align: -2px;
+      }
+      .legend .vp::before {
+        background: var(--pink);
+      }
+      .legend .tele::before {
+        background: var(--blue);
+      }
+      .muted {
+        color: #888;
+      }
+
+      .bottom {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 12px;
+        border-top: 1px solid #ddd;
+        background: #fff;
+      }
+      .pill {
+        flex: none;
+        font-size: 90%;
+        line-height: 1.2;
+        padding: 6px 16px;
+        border: 1px solid #ccc;
+        border-radius: 999px;
+        background: #fff;
+        color: #222;
+        cursor: pointer;
+        transition: background-color 0.15s, border-color 0.15s;
+      }
+      .pill:hover {
+        background: #f0f0f0;
+        border-color: #aaa;
+      }
+      .pill.active {
+        background: #555;
+        border-color: #555;
+        color: #fff;
+      }
+      .strip {
+        display: flex;
+        gap: 6px;
+        min-width: 0;
+        overflow-x: auto;
+        padding-bottom: 2px;
+      }
+      .strip button,
+      .grid button {
+        flex: none;
+        padding: 0;
+        border: 2px solid transparent;
+        border-radius: 6px;
+        overflow: hidden;
+        background: #eee;
+        cursor: pointer;
+      }
+      .strip button {
+        width: 86px;
+        height: 64px;
+      }
+      .strip button.active,
+      .grid button.active {
+        border-color: var(--blue);
+      }
+      .strip img,
+      .grid img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      /* "All photos": every photo over the stage, a click opens it */
+      .grid {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        display: flex;
+        flex-wrap: wrap;
+        align-content: flex-start;
+        gap: 12px;
+        padding: 16px;
+        overflow-y: auto;
+        background: rgba(17, 17, 17, 0.92);
+      }
+      .grid[hidden] {
+        display: none;
+      }
+      .grid button {
+        width: 240px;
+        position: relative;
+        aspect-ratio: 4 / 3;
+      }
+      .grid button span {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 4px 8px;
+        font-size: 12px;
+        text-align: left;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.55);
+      }
+
+      .hint {
+        position: absolute;
+        left: 50%;
+        bottom: 16px;
+        z-index: 2;
+        transform: translateX(-50%);
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.6);
+        color: #fff;
+        font-size: 85%;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      .hint[hidden] {
+        display: none;
+      }
+
+      @media (max-width: 767.98px) {
+        .main {
+          flex-direction: column;
+        }
+        .side {
+          flex: 0 0 auto;
+          display: flex;
+          gap: 12px;
+          border-left: 0;
+          border-top: 1px solid #ddd;
+        }
+        .map {
+          flex: 0 0 160px;
+          margin: 0;
+        }
+        .strip button {
+          width: 64px;
+          height: 48px;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="container">
+      <header>
+        <img
+          id="logo"
+          src="https://www.peakfinder.com/peakfinder.svg"
+          alt="PeakFinder Logo"
+          title="PeakFinder Logo"
+          height="24"
+          width="166"
+        />
+        <span class="title">Demo Page: where a photo looks and where the telescope points</span>
+      </header>
+
+      <div class="viewer">
+        <div class="main">
+          <div class="stage" id="stage">
+            <canvas id="pfcanvas" oncontextmenu="event.preventDefault()"></canvas>
+
+            <div id="pfcanvasprogress">
+              <div class="spinner">
+                <div class="bounce1"></div>
+                <div class="bounce2"></div>
+                <div class="bounce3"></div>
+              </div>
+            </div>
+
+            <div class="hint" id="hint" hidden>Click the terrain to open the telescope, drag it to move it</div>
+            <div class="grid" id="grid" hidden></div>
+          </div>
+
+          <aside class="side">
+            <div class="map">
+              <canvas id="pfmap" oncontextmenu="event.preventDefault()"></canvas>
+            </div>
+            <div>
+              <dl class="details" id="details"></dl>
+              <div class="legend">
+                <span class="vp">Viewpoint and view</span>
+                <span class="tele">Telescope</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <div class="bottom">
+          <button type="button" class="pill" id="all" title="All photos (Esc)">All photos</button>
+          <div class="strip" id="strip"></div>
+        </div>
+      </div>
+    </div>
+
+    <script type="text/javascript">
+      // the photos: each JPEG carries its position and alignment (the PeakFinder XMP), the
+      // thumbnail is the one the apps make (photos/thumbnail/<name>, 512 px)
+      const PHOTOS = ['ticino01', 'ticino02', 'ticino03', 'ticino04']
+
+      // a page opened from disk may not fetch file:// URLs (CORS): it takes the published photos
+      const PHOTO_BASE =
+        location.protocol === 'file:' ? 'https://fabiz.github.io/PeakFinder-API/' : ''
+      const photoUrl = (name) => `${PHOTO_BASE}photos/${name}.jpg`
+      const thumbUrl = (name) => `${PHOTO_BASE}photos/thumbnail/${name}.jpg`
+
+      const PINK = '#f40f97'
+      const BLUE = '#1e7bff'
+      const EARTH_RADIUS = 6371000
+      // the view sector reaches this share of the map's width at any zoom
+      const SECTOR_SHARE = 0.45
+      const MAP_ZOOM = 10
+
+      // the point at a distance (m) and a bearing (degrees) from lat/lng (great circle)
+      function destination(lat, lng, bearing, distance) {
+        const rad = Math.PI / 180
+        const d = distance / EARTH_RADIUS
+        const b = bearing * rad
+        const lat1 = lat * rad
+        const lng1 = lng * rad
+        const lat2 = Math.asin(
+          Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b),
+        )
+        const lng2 =
+          lng1 +
+          Math.atan2(
+            Math.sin(b) * Math.sin(d) * Math.cos(lat1),
+            Math.cos(d) - Math.sin(lat1) * Math.sin(lat2),
+          )
+        return [lng2 / rad, lat2 / rad]
+      }
+
+      // the viewpoint and the slice of the circle the photo shows, as GeoJSON
+      function viewGeojson(vp, camera, radius) {
+        const features = []
+        if (camera && camera.heading !== undefined && camera.fov > 0) {
+          const fov = Math.min(camera.fov, 359)
+          const steps = Math.max(8, Math.ceil(fov / 3))
+          const ring = [[vp.lng, vp.lat]]
+          for (let i = 0; i <= steps; i++)
+            ring.push(destination(vp.lat, vp.lng, camera.heading - fov / 2 + (fov * i) / steps, radius))
+          ring.push([vp.lng, vp.lat])
+          features.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } })
+        }
+        features.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [vp.lng, vp.lat] } })
+        return JSON.stringify({ type: 'FeatureCollection', features: features })
+      }
+
+      // the point of the terrain in the telescope's crosshairs, and the line of sight to it
+      function telescopeGeojson(vp, center) {
+        const features = []
+        if (vp && center && center.lat !== undefined) {
+          features.push({
+            type: 'Feature',
+            properties: {},
+            geometry: { type: 'LineString', coordinates: [[vp.lng, vp.lat], [center.lng, center.lat]] },
+          })
+          features.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [center.lng, center.lat] } })
+        }
+        return JSON.stringify({ type: 'FeatureCollection', features: features })
+      }
+
+      const VIEW_LAYERS = JSON.stringify([
+        { type: 'fill', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': PINK, 'fill-opacity': 0.18 } },
+        { type: 'line', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': PINK, 'line-opacity': 0.9, 'line-width': 1.5 } },
+        {
+          type: 'circle',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: { 'circle-color': PINK, 'circle-radius': 7, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff' },
+        },
+      ])
+      const TELESCOPE_LAYERS = JSON.stringify([
+        {
+          type: 'line',
+          filter: ['==', ['geometry-type'], 'LineString'],
+          paint: { 'line-color': BLUE, 'line-opacity': 0.8, 'line-width': 1.5, 'line-dasharray': [2, 2] },
+        },
+        {
+          type: 'circle',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: { 'circle-color': BLUE, 'circle-radius': 7, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff' },
+        },
+      ])
+
+      window.onload = async () => {
+        const $ = (id) => document.getElementById(id)
+        if (!PeakFinder.utils.caniuse()) {
+          $('details').innerHTML = '<dd>Your browser does not support WebGL2 / WebAssembly</dd>'
+          return
+        }
+
+        let current = -1
+        let viewpoint = null // the open photo's viewpoint, from 'viewpointjourney finished'
+        let camera = null // the open photo's alignment
+        let telescope = null // what the telescope's crosshairs show, null while it is closed
+        let mapZoom = MAP_ZOOM
+
+        // the photos' viewpoints from their sidecars, for the map before a photo is open
+        const sidecars = await Promise.all(
+          PHOTOS.map((name) =>
+            fetch(photoUrl(name) + '.json')
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null),
+          ),
+        )
+        const firstvp = sidecars[0] && sidecars[0].vp ? sidecars[0].vp.wgs : { lat: 46.15, lng: 8.72 }
+
+        // the photo: the telescope reports its crosshairs ('telescope changed'), the sidebar shows
+        // them instead of the peak info sheet
+        const panel = new PeakFinder.SnapshotPanel({
+          canvasid: 'pfcanvas',
+          locale: 'en',
+          disableinfosheets: true,
+        })
+        // the map: a picture of where the photo looks, with the view and the telescope's point
+        const map = new PeakFinder.MapPanel({
+          canvasid: 'pfmap',
+          locale: 'en',
+          mapstyle: 'bright',
+          lat: firstvp.lat,
+          lng: firstvp.lng,
+          zoom: mapZoom,
+        })
+        window.panel = panel // to try the API in the browser console
+        window.map = map
+
+        // Both panels answer through the one window.pfHandleCommand the script installs for
+        // the panel started last: once both run, route the map's commands ('map ...') to the map
+        // and all others to the photo.
+        await panel.asyncinit()
+        const photoCommands = window.pfHandleCommand
+        await map.asyncinit()
+        const mapCommands = window.pfHandleCommand
+        window.pfHandleCommand = (command) =>
+          (command.startsWith('map ') ? mapCommands : photoCommands)(command)
+
+        if (map.settings.showStartupMarker) map.settings.showStartupMarker(0)
+        map.addOverlay('view', viewGeojson(firstvp, null, 0), VIEW_LAYERS)
+        map.addOverlay('telescope', telescopeGeojson(null, null), TELESCOPE_LAYERS)
+
+        // the sector's length (m) that reaches SECTOR_SHARE of the map's width at its zoom
+        // (web mercator, 512 px tiles)
+        function sectorRadius(lat) {
+          const width = $('pfmap').clientWidth || 296
+          const metersPerPx =
+            (2 * Math.PI * 6378137 * Math.cos((lat * Math.PI) / 180)) / (512 * Math.pow(2, mapZoom))
+          return SECTOR_SHARE * width * metersPerPx
+        }
+
+        function renderMap() {
+          if (!viewpoint) return
+          map.setOverlayData('view', viewGeojson(viewpoint, camera, sectorRadius(viewpoint.lat)))
+          map.setOverlayData('telescope', telescopeGeojson(viewpoint, telescope))
+        }
+
+        const fmt = (v, digits) => (v === undefined ? '–' : v.toFixed(digits))
+        function renderDetails() {
+          const rows = [['Photo', current >= 0 ? PHOTOS[current] : '–']]
+          if (viewpoint) {
+            const name = viewpoint.name ? `${viewpoint.name}, ` : ''
+            rows.push(['Viewpoint', `${name}${fmt(viewpoint.lat, 5)}, ${fmt(viewpoint.lng, 5)}`])
+          }
+          if (camera && camera.heading !== undefined) {
+            rows.push(['Looking', `${fmt(camera.heading, 1)}°, field of view ${fmt(camera.fov, 1)}°`])
+          }
+          if (!telescope) {
+            rows.push(['Telescope', '<span class="muted">closed: click the terrain in the photo</span>'])
+          } else {
+            rows.push(['Telescope', `${fmt(telescope.azimuth, 1)}°, ${fmt(telescope.altitude, 1)}° above the horizon`])
+            if (telescope.poi) rows.push(['Peak', `${telescope.poi.name} ${telescope.poi.elev} m`])
+            if (telescope.lat !== undefined) {
+              rows.push(['Crosshairs', `${fmt(telescope.lat, 5)}, ${fmt(telescope.lng, 5)}`])
+              rows.push(['Distance', `${fmt(telescope.distance / 1000, 1)} km`])
+              rows.push(['Elevation', `${Math.round(telescope.elevation)} m`])
+            } else {
+              rows.push(['Crosshairs', '<span class="muted">in the sky</span>'])
+            }
+          }
+          $('details').innerHTML = rows.map(([dt, dd]) => `<dt>${dt}</dt><dd>${dd}</dd>`).join('')
+        }
+
+        // the telescope's crosshairs: the blue dot on the map
+        panel.addEventListener('telescope changed', function (center) {
+          telescope = center
+          renderMap()
+          renderDetails()
+        })
+
+        panel.addEventListener('viewpointjourney finished', function (vp) {
+          viewpoint = { lat: vp.wgs.lat, lng: vp.wgs.lng, name: vp.name }
+          camera = panel.camera()
+          map.jumpTo(viewpoint.lat, viewpoint.lng, mapZoom)
+          renderMap()
+          renderDetails()
+        })
+
+        // the sector keeps its share of the map when it is zoomed
+        map.addEventListener('camera changed', function (cam) {
+          if (cam.zoom === mapZoom) return
+          mapZoom = cam.zoom
+          renderMap()
+        })
+
+        // the view follows the photo's alignment, also while it is adjusted
+        setInterval(function () {
+          if (current < 0) return
+          const cam = panel.camera()
+          if (JSON.stringify(cam) === JSON.stringify(camera)) return
+          camera = cam
+          renderMap()
+          renderDetails()
+        }, 250)
+
+        // ---- the photos: the strip below and the "All photos" grid
+
+        function thumbButton(name, index, withTitle) {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.title = name
+          button.innerHTML = `<img src="${thumbUrl(name)}" alt="${name}" loading="lazy">` + (withTitle ? `<span>${name}</span>` : '')
+          button.addEventListener('click', () => {
+            showGrid(false)
+            open(index)
+          })
+          return button
+        }
+        PHOTOS.forEach((name, index) => {
+          $('strip').appendChild(thumbButton(name, index, false))
+          $('grid').appendChild(thumbButton(name, index, true))
+        })
+
+        function showGrid(on) {
+          $('grid').hidden = !on
+          $('all').classList.toggle('active', on)
+        }
+        $('all').addEventListener('click', () => showGrid($('grid').hidden))
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') showGrid(false)
+          else if (e.key === 'ArrowRight' && current < PHOTOS.length - 1) open(current + 1)
+          else if (e.key === 'ArrowLeft' && current > 0) open(current - 1)
+        })
+
+        async function open(index) {
+          if (index === current) return
+          current = index
+          for (const container of [$('strip'), $('grid')])
+            [...container.children].forEach((b, i) => b.classList.toggle('active', i === index))
+
+          viewpoint = null
+          camera = null
+          telescope = null
+          renderDetails()
+          if (panel.adjustMode()) panel.cancelAdjust()
+          $('pfcanvasprogress').style.display = 'block'
+          try {
+            const response = await fetch(photoUrl(PHOTOS[index]))
+            if (!response.ok) throw new Error(`${PHOTOS[index]}: ${response.status}`)
+            await panel.loadPhoto(await response.blob())
+            $('hint').hidden = false
+            setTimeout(() => ($('hint').hidden = true), 6000)
+          } catch (error) {
+            $('details').innerHTML = `<dt>Error</dt><dd>${error.message}</dd>`
+          } finally {
+            $('pfcanvasprogress').style.display = 'none'
+          }
+        }
+
+        open(0)
+      }
+    </script>
+  </body>
+</html>
