@@ -614,28 +614,37 @@
         // ---- the divider between the photo and the sidebar: drag it to resize the sidebar
 
         const divider = $('divider')
+        let dragPointer = null // the pointer that drags the divider, null while not dragging
         divider.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return
           e.preventDefault()
-          divider.setPointerCapture(e.pointerId)
+          dragPointer = e.pointerId
           divider.classList.add('dragging')
           document.body.classList.add('resizing')
+          try {
+            divider.setPointerCapture(e.pointerId) // the drag also works without the capture
+          } catch {}
         })
-        divider.addEventListener('pointermove', (e) => {
-          if (!divider.hasPointerCapture(e.pointerId)) return
+        window.addEventListener('pointermove', (e) => {
+          if (e.pointerId !== dragPointer) return
+          if (e.buttons === 0) return endDrag() // released where no pointerup reached the page
           const main = divider.parentElement.getBoundingClientRect()
           const width = Math.round(Math.min(Math.max(main.right - e.clientX, 240), main.width - 320))
           document.documentElement.style.setProperty('--side-width', `${width}px`)
           window.dispatchEvent(new Event('resize')) // the panels fit their canvases to the new size
         })
-        const endDrag = (e) => {
-          if (!divider.hasPointerCapture(e.pointerId)) return
-          divider.releasePointerCapture(e.pointerId)
+        // a drag ends on release, on cancel, when the capture is lost or the window loses the focus
+        const endDrag = () => {
+          if (dragPointer === null) return
+          if (divider.hasPointerCapture(dragPointer)) divider.releasePointerCapture(dragPointer)
+          dragPointer = null
           divider.classList.remove('dragging')
           document.body.classList.remove('resizing')
           window.dispatchEvent(new Event('resize'))
         }
-        divider.addEventListener('pointerup', endDrag)
-        divider.addEventListener('pointercancel', endDrag)
+        for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, (e) => e.pointerId === dragPointer && endDrag())
+        divider.addEventListener('lostpointercapture', endDrag)
+        window.addEventListener('blur', endDrag)
 
         // the view follows the photo's alignment, also while it is adjusted
         setInterval(function () {
