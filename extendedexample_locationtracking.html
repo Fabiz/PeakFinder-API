@@ -133,6 +133,29 @@
         background: #eee;
         margin-bottom: 12px;
       }
+      .zoom {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .zoom button {
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border: none;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.9);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        color: #333;
+        font: 20px/30px system-ui, sans-serif;
+        cursor: pointer;
+      }
+      .zoom button:hover {
+        background: #fff;
+      }
       .details {
         display: grid;
         grid-template-columns: max-content 1fr;
@@ -366,6 +389,10 @@
           <aside class="side">
             <div class="map">
               <canvas id="pfmap" oncontextmenu="event.preventDefault()"></canvas>
+              <div class="zoom">
+                <button id="zoomin" title="Zoom in" aria-label="Zoom in">+</button>
+                <button id="zoomout" title="Zoom out" aria-label="Zoom out">&minus;</button>
+              </div>
             </div>
             <div>
               <dl class="details" id="details"></dl>
@@ -581,6 +608,20 @@
         map.addEventListener('camera changed', function (cam) {
           mapZoom = cam.zoom
         })
+
+        // +/- zoom the map by one level around its centre; quick clicks add up
+        let zoomTarget = null // the zoom an ease is still on its way to
+        function zoomMap(delta) {
+          const cam = map.camera()
+          const from = zoomTarget ?? Math.round(cam.zoom)
+          const target = Math.min(Math.max(from + delta, 2), 18)
+          zoomTarget = target
+          map.easeTo(cam.lat, cam.lng, target, { duration: 0.3 }).then(() => {
+            if (zoomTarget === target) zoomTarget = null
+          })
+        }
+        $('zoomin').addEventListener('click', () => zoomMap(1))
+        $('zoomout').addEventListener('click', () => zoomMap(-1))
 
         // ---- the controls below the photo
 
