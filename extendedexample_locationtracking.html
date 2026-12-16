@@ -39,19 +39,89 @@
         min-height: 0;
         display: flex;
       }
+      /* the photo and its controls below it */
+      .photo {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
       .stage {
         position: relative;
         flex: 1 1 auto;
-        min-width: 0;
+        min-height: 0;
         background: #111;
       }
+      .stage #pfcanvas {
+        position: absolute;
+        inset: 0;
+      }
+      .controls {
+        flex: none;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        padding: 6px 12px;
+        border-top: 1px solid #ddd;
+        background: #fff;
+        font-size: 13px;
+      }
+      .controls label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #555;
+      }
+      .controls input[type='range'] {
+        width: 140px;
+        accent-color: var(--pink);
+      }
+      .controls .value {
+        width: 3em;
+        color: #888;
+        font-variant-numeric: tabular-nums;
+      }
+      .controls .group {
+        display: flex;
+        gap: 6px;
+      }
+      .pill:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .pill:disabled:hover {
+        background: #fff;
+        border-color: #ccc;
+      }
+
+      /* drag it to make the sidebar wider or narrower */
+      .divider {
+        flex: none;
+        width: 7px;
+        margin: 0 -3px;
+        z-index: 4;
+        cursor: col-resize;
+        touch-action: none;
+        background: linear-gradient(to right, transparent 3px, #ddd 3px, #ddd 4px, transparent 4px);
+      }
+      .divider:hover,
+      .divider.dragging {
+        background: linear-gradient(to right, transparent 2px, var(--blue) 2px, var(--blue) 5px, transparent 5px);
+      }
+      body.resizing {
+        cursor: col-resize;
+        user-select: none;
+      }
+      body.resizing canvas {
+        pointer-events: none;
+      }
       .side {
-        flex: 0 0 320px;
+        flex: 0 0 var(--side-width, 320px);
         min-height: 0;
         overflow-y: auto;
         box-sizing: border-box;
         padding: 12px;
-        border-left: 1px solid #ddd;
         background: #fff;
       }
       .map {
@@ -228,8 +298,10 @@
           flex: 0 0 auto;
           display: flex;
           gap: 12px;
-          border-left: 0;
           border-top: 1px solid #ddd;
+        }
+        .divider {
+          display: none;
         }
         .map {
           flex: 0 0 160px;
@@ -259,6 +331,7 @@
 
       <div class="viewer">
         <div class="main">
+          <div class="photo">
           <div class="stage" id="stage">
             <canvas id="pfcanvas" oncontextmenu="event.preventDefault()"></canvas>
 
@@ -273,6 +346,22 @@
             <div class="hint" id="hint" hidden>Click the terrain to open the telescope, drag it to move it</div>
             <div class="grid" id="grid" hidden></div>
           </div>
+
+          <div class="controls">
+            <label title="How strongly the terrain lines show over the photo; 0 turns them off">
+              Terrain overlay
+              <input type="range" id="overlay" min="0" max="100" step="5" value="0" />
+              <span class="value" id="overlayvalue">off</span>
+            </label>
+            <button type="button" class="pill" id="pois">Hide POIs</button>
+            <div class="group">
+              <button type="button" class="pill" id="adjust" title="Align the labels with the photo: drag, pinch, rotate">Adjust</button>
+              <button type="button" class="pill" id="reset" title="Back to the photo's own alignment" disabled>Reset</button>
+            </div>
+          </div>
+          </div>
+
+          <div class="divider" id="divider" title="Drag to resize the sidebar"></div>
 
           <aside class="side">
             <div class="map">
@@ -309,8 +398,8 @@
       const PINK = '#f40f97'
       const BLUE = '#1e7bff'
       const EARTH_RADIUS = 6371000
-      // the view sector reaches this share of the map's width at any zoom
-      const SECTOR_SHARE = 0.45
+      // the view sector reaches as far as PeakFinder looks (the maximum visibility range)
+      const SECTOR_RADIUS = 320000
       const MAP_ZOOM = 10
 
       // the point at a distance (m) and a bearing (degrees) from lat/lng (great circle)
@@ -440,18 +529,9 @@
         map.addOverlay('view', viewGeojson(firstvp, null, 0), VIEW_LAYERS)
         map.addOverlay('telescope', telescopeGeojson(null, null), TELESCOPE_LAYERS)
 
-        // the sector's length (m) that reaches SECTOR_SHARE of the map's width at its zoom
-        // (web mercator, 512 px tiles)
-        function sectorRadius(lat) {
-          const width = $('pfmap').clientWidth || 296
-          const metersPerPx =
-            (2 * Math.PI * 6378137 * Math.cos((lat * Math.PI) / 180)) / (512 * Math.pow(2, mapZoom))
-          return SECTOR_SHARE * width * metersPerPx
-        }
-
         function renderMap() {
           if (!viewpoint) return
-          map.setOverlayData('view', viewGeojson(viewpoint, camera, sectorRadius(viewpoint.lat)))
+          map.setOverlayData('view', viewGeojson(viewpoint, camera, SECTOR_RADIUS))
           map.setOverlayData('telescope', telescopeGeojson(viewpoint, telescope))
         }
 
@@ -492,16 +572,70 @@
           viewpoint = { lat: vp.wgs.lat, lng: vp.wgs.lng, name: vp.name }
           camera = panel.camera()
           map.jumpTo(viewpoint.lat, viewpoint.lng, mapZoom)
+          applyOverlay() // a new photo starts without the overlay
           renderMap()
           renderDetails()
         })
 
-        // the sector keeps its share of the map when it is zoomed
+        // the map keeps the zoom the user chose when the next photo opens
         map.addEventListener('camera changed', function (cam) {
-          if (cam.zoom === mapZoom) return
           mapZoom = cam.zoom
-          renderMap()
         })
+
+        // ---- the controls below the photo
+
+        // the terrain overlay: 0 turns it off, else it shows all the time with this opacity
+        function applyOverlay() {
+          const value = Number($('overlay').value) / 100
+          $('overlayvalue').textContent = value > 0 ? `${Math.round(value * 100)}%` : 'off'
+          panel.terrainOpacity(value > 0 ? value : 1)
+          panel.contours(value > 0)
+        }
+        $('overlay').addEventListener('input', applyOverlay)
+
+        // the peak labels and the other POIs
+        $('pois').addEventListener('click', () => {
+          const show = !panel.showPois()
+          panel.showPois(show)
+          $('pois').textContent = show ? 'Hide POIs' : 'Show POIs'
+          $('pois').classList.toggle('active', !show)
+        })
+
+        // adjust mode: Adjust starts it and Done keeps the new alignment; Reset goes back to the
+        // photo's own alignment (only in adjust mode)
+        $('adjust').addEventListener('click', () => panel.adjustMode(!panel.adjustMode()))
+        $('reset').addEventListener('click', () => panel.resetAdjust())
+        panel.addEventListener('adjustmode changed', function (on) {
+          $('adjust').textContent = on ? 'Done' : 'Adjust'
+          $('adjust').classList.toggle('active', on)
+          $('reset').disabled = !on
+        })
+
+        // ---- the divider between the photo and the sidebar: drag it to resize the sidebar
+
+        const divider = $('divider')
+        divider.addEventListener('pointerdown', (e) => {
+          e.preventDefault()
+          divider.setPointerCapture(e.pointerId)
+          divider.classList.add('dragging')
+          document.body.classList.add('resizing')
+        })
+        divider.addEventListener('pointermove', (e) => {
+          if (!divider.hasPointerCapture(e.pointerId)) return
+          const main = divider.parentElement.getBoundingClientRect()
+          const width = Math.round(Math.min(Math.max(main.right - e.clientX, 240), main.width - 320))
+          document.documentElement.style.setProperty('--side-width', `${width}px`)
+          window.dispatchEvent(new Event('resize')) // the panels fit their canvases to the new size
+        })
+        const endDrag = (e) => {
+          if (!divider.hasPointerCapture(e.pointerId)) return
+          divider.releasePointerCapture(e.pointerId)
+          divider.classList.remove('dragging')
+          document.body.classList.remove('resizing')
+          window.dispatchEvent(new Event('resize'))
+        }
+        divider.addEventListener('pointerup', endDrag)
+        divider.addEventListener('pointercancel', endDrag)
 
         // the view follows the photo's alignment, also while it is adjusted
         setInterval(function () {
