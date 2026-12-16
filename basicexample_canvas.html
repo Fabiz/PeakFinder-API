@@ -70,9 +70,7 @@
                 console.log(`viewpoint ready ${vp}`)
           
                 // animate to view
-                panel.azimut(209.0, 2.0)
-                panel.altitude(1.0, 1.0)
-                panel.fieldofview(45.0, 2.0)
+                panel.camera({ heading: 209.0, pitch: 1.0, fov: 45.0 }, { duration: 2.0 })
             })
           })
         }

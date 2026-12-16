@@ -114,10 +114,10 @@ if (PeakFinder.utils.caniuse()) {
 
     panel.loadViewpoint(46.53722, 8.12610, 'Finsteraarhorn') // loads a viewpoint
 
-    // animate to view
-    panel.azimut(209.0, 2.0)
-    panel.altitude(1.0, 1.0)
-    panel.fieldofview(45.0, 2.0)
+    panel.addEventListener('viewpointjourney finished', function () {
+      // animate to view: heading from true north, pitch above the horizon, field of view
+      panel.camera({ heading: 209.0, pitch: 1.0, fov: 45.0 }, { duration: 2.0 })
+    })
   });
 }
 ```
@@ -366,9 +366,47 @@ panel.loadViewpoint(46.53722, 8.12610, 'Finsteraarhorn', {
 ### PeakFinder.PanoramaPanel~viewpointJourneyFinished() ⇒ <code>boolean</code>
 Checks if the viewpoint journey has been finished.
 
+<a name="module_PeakFinder.PanoramaPanel..camera"></a>
+
+### PeakFinder.PanoramaPanel~camera(cam, options) ⇒ <code>Object</code> \| <code>Promise.&lt;boolean&gt;</code>
+Get/set the camera: the view direction and the field of view, in degrees. <code>heading</code> is the
+direction from true north (0..360, east is 90), <code>pitch</code> the angle above the horizon (negative
+below it), <code>fov</code> the horizontal field of view. Set any of them: the others keep their value,
+also one an earlier call still animates, which ends at its earlier target. The heading takes the short way
+round; pitch is limited to ±60° and fov to the range the user can zoom to, so a later
+<code>camera()</code> gives the values in use. A 'camera changed' event follows every change, by the user
+and by the page, during an animation once a frame.
+
+The panel's methods name a camera's direction <code>heading</code> and <code>pitch</code>, and a
+direction to a point (<code>pointAt()</code>, the telescope, the POIs) <code>azimuth</code> and
+<code>altitude</code>.
+
+**Returns**: <code>Object</code> \| <code>Promise.&lt;boolean&gt;</code> - Without <code>cam</code> the camera, e.g.
+<code>{"heading":209.0,"pitch":1.0,"fov":45.0}</code> (an empty object before a viewpoint is loaded).
+With <code>cam</code> a promise that resolves to true once the camera got there, to false before a
+viewpoint is loaded  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| cam | <code>Object</code> | The values to set: <code>{ heading, pitch, fov }</code>, each optional. Omit to get the camera |
+| options | <code>Object</code> | Additional settings. Optional |
+| options.duration | <code>number</code> | The duration of the animation in seconds. Default: 0, at once |
+
+**Example**  
+```js
+await panel.camera({ heading: 209.0, pitch: 1.0, fov: 45.0 }, { duration: 2.0 })
+
+panel.camera({ heading: panel.camera().heading + 10 }) // turn 10° to the right
+
+panel.addEventListener('camera changed', function (cam) {
+  console.log(`looking to ${cam.heading}°`)
+})
+```
 <a name="module_PeakFinder.PanoramaPanel..azimut"></a>
 
-### PeakFinder.PanoramaPanel~azimut(val, animationduration) ⇒ <code>number</code>
+### ~~PeakFinder.PanoramaPanel~azimut(val, animationduration) ⇒ <code>number</code>~~
+***Use method camera instead***
+
 Get/set azimut.
 
 
@@ -385,7 +423,9 @@ const azimut = panel.azimut() // gets azimut
 ```
 <a name="module_PeakFinder.PanoramaPanel..altitude"></a>
 
-### PeakFinder.PanoramaPanel~altitude(val, animationduration) ⇒ <code>number</code>
+### ~~PeakFinder.PanoramaPanel~altitude(val, animationduration) ⇒ <code>number</code>~~
+***Use method camera instead***
+
 Get/set altitude.
 
 
@@ -396,7 +436,9 @@ Get/set altitude.
 
 <a name="module_PeakFinder.PanoramaPanel..fieldofview"></a>
 
-### PeakFinder.PanoramaPanel~fieldofview(val, animationduration) ⇒ <code>number</code>
+### ~~PeakFinder.PanoramaPanel~fieldofview(val, animationduration) ⇒ <code>number</code>~~
+***Use method camera instead***
+
 Get/set field of view (zoom).
 
 
@@ -639,16 +681,39 @@ panel.labelScale(1.25)
 ```
 <a name="module_PeakFinder.SnapshotPanel..camera"></a>
 
-### PeakFinder.SnapshotPanel~camera() ⇒ <code>Object</code>
-Gets the photo's alignment as it is now, also while it is being adjusted: the view direction
-(heading from true north, pitch above the horizon), the roll and the horizontal field of view, all
-in degrees. An empty object before a photo is loaded.
+### PeakFinder.SnapshotPanel~camera(cam, options) ⇒ <code>Object</code> \| <code>Promise.&lt;boolean&gt;</code>
+Get/set the photo's alignment, also while it is being adjusted: the view direction (<code>heading</code>
+from true north, 0..360, <code>pitch</code> above the horizon), the <code>roll</code> (the tilt of the
+horizon) and the horizontal field of view across the photo (<code>fov</code>), all in degrees.
+Set any of them: the others keep their value. Heading and pitch animate together: a call while they
+animate starts over, a value not given still ends at its earlier target (at once without a duration).
+The heading takes the short way round; pitch is limited to ±89°, roll to ±15° and fov to the range of
+the adjust mode, so a later <code>camera()</code> gives the values in use.
 
-**Returns**: <code>Object</code> - e.g. <code>{"heading":209.5,"pitch":1.2,"roll":-0.4,"fov":62.3}</code>  
+Outside the adjust mode the new alignment becomes the photo's, as if the user had adjusted it;
+<code>resetAdjust()</code> still goes back to the photo's own data. In the adjust mode it moves the
+overlay like the user's drag: leaving it keeps it, <code>cancelAdjust()</code> restores the alignment from
+before. It applies to the photo shown; the next <code>loadPhoto()</code> brings that photo's alignment,
+<code>updatePhoto()</code> keeps it. A 'camera changed' event follows every change, by the user and by
+the page, during an animation once a frame.
+
+**Returns**: <code>Object</code> \| <code>Promise.&lt;boolean&gt;</code> - Without <code>cam</code> the alignment, e.g.
+<code>{"heading":209.5,"pitch":1.2,"roll":-0.4,"fov":62.3}</code> (an empty object before a photo is
+loaded). With <code>cam</code> a promise that resolves to true once the overlay got there, to false
+before a photo is loaded or while it is exported  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| cam | <code>Object</code> | The values to set: <code>{ heading, pitch, roll, fov }</code>, each optional. Omit to get the alignment |
+| options | <code>Object</code> | Additional settings. Optional |
+| options.duration | <code>number</code> | The duration of the animation in seconds. Default: 0, at once |
+
 **Example**  
 ```js
 const cam = panel.camera()
 console.log(`the photo looks to ${cam.heading} degrees`)
+
+await panel.camera({ heading: 210.0, roll: 1.5 }, { duration: 0.5 })
 ```
 <a name="module_PeakFinder.SnapshotPanel..exportJpeg"></a>
 
@@ -887,7 +952,7 @@ Gets the time of moonrise, moonset.
 
 ## PeakFinder.telescope
 
-These methods can be used to show/hide telescope and get azimut, altitude, distance and elevation. Panorama panel only.
+These methods can be used to show/hide the telescope and get the direction to its crosshairs (azimuth, altitude), the distance and the elevation there. Panorama panel and snapshot panel.
 
 <a name="module_PeakFinder.Telescope..show"></a>
 
@@ -905,13 +970,17 @@ Hide the telescope
 
 <a name="module_PeakFinder.Telescope..centerAzimut"></a>
 
-### PeakFinder.Telescope~centerAzimut() ⇒ <code>Number</code>
+### ~~PeakFinder.Telescope~centerAzimut() ⇒ <code>Number</code>~~
+***Use method center instead***
+
 Get the azimut of the telecope center
 
 **Returns**: <code>Number</code> - azimut  
 <a name="module_PeakFinder.Telescope..centerAltitude"></a>
 
-### PeakFinder.Telescope~centerAltitude() ⇒ <code>Number</code>
+### ~~PeakFinder.Telescope~centerAltitude() ⇒ <code>Number</code>~~
+***Use method center instead***
+
 Get the altitude of the telecope center
 
 **Returns**: <code>Number</code> - altitude  
