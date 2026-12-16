@@ -98,16 +98,17 @@
       /* drag it to make the sidebar wider or narrower */
       .divider {
         flex: none;
-        width: 7px;
-        margin: 0 -3px;
+        position: relative;
+        width: 11px;
+        margin: 0 -5px;
         z-index: 4;
         cursor: col-resize;
         touch-action: none;
-        background: linear-gradient(to right, transparent 3px, #ddd 3px, #ddd 4px, transparent 4px);
+        background: linear-gradient(to right, transparent 5px, #ddd 5px, #ddd 6px, transparent 6px);
       }
       .divider:hover,
       .divider.dragging {
-        background: linear-gradient(to right, transparent 2px, var(--blue) 2px, var(--blue) 5px, transparent 5px);
+        background: linear-gradient(to right, transparent 4px, var(--blue) 4px, var(--blue) 7px, transparent 7px);
       }
       body.resizing {
         cursor: col-resize;
@@ -117,7 +118,7 @@
         pointer-events: none;
       }
       .side {
-        flex: 0 0 var(--side-width, 320px);
+        flex: 0 0 var(--side-width, min(640px, 50%));
         min-height: 0;
         overflow-y: auto;
         box-sizing: border-box;
