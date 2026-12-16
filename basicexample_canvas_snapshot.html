@@ -26,11 +26,23 @@
       .toolbar select,
       .toolbar label.button {
         font-size: 100%;
-        padding: 4px 10px;
-        border: 1px solid #bbb;
-        border-radius: 4px;
+        line-height: 1.2;
+        padding: 6px 16px;
+        border: 1px solid #ccc;
+        border-radius: 999px;
         background: #fff;
+        color: #222;
         cursor: pointer;
+        transition: background-color 0.15s, border-color 0.15s;
+      }
+      .toolbar select {
+        padding-right: 12px;
+      }
+      .toolbar button:not(:disabled):not(.active):hover,
+      .toolbar select:not(:disabled):hover,
+      .toolbar label.button:hover {
+        background: #f0f0f0;
+        border-color: #aaa;
       }
       .toolbar button:disabled,
       .toolbar select:disabled {
@@ -128,8 +140,11 @@
     </div>
 
     <script type="text/javascript">
+      // a page opened from disk may not fetch file:// URLs (CORS): it takes the published photos
+      const PHOTO_BASE = location.protocol === 'file:' ? 'https://fabiz.github.io/PeakFinder-API/' : ''
+
       // the photo the page opens with; it carries its position and direction
-      const SAMPLE_PHOTO = 'PF_fluebrig.jpg'
+      const SAMPLE_PHOTO = PHOTO_BASE + 'photos/fluebrig.jpg'
 
       // where a photo without GPS position is shown from
       const FALLBACK_VIEWPOINT = { lat: 46.58508, lng: 7.96128, name: 'Kleine Scheidegg' }
