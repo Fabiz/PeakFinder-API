@@ -62,7 +62,7 @@ Check out this example page: [basicexample_iframe.html](https://fabiz.github.io/
 
 This method gives you the most flexibility. You can use Javascript to control the PeakFinder module.
 
-Check out these example pages: [basicexample_canvas.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas.html) (panorama), [basicexample_canvas_snapshot.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_snapshot.html) (a photo with the mountain names; it opens with a sample photo, or open your own), [basicexample_canvas_pointat.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_pointat.html) (what is under the mouse, with the telescope disabled), [basicexample_canvas_geojson.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_geojson.html) (GeoJSON points in the panorama) and [extendedexample_locationtracking.html](https://fabiz.github.io/PeakFinder-API/extendedexample_locationtracking.html) (photos beside a map of where they look; the telescope's crosshairs as a dot on the map).
+Check out these example pages: [basicexample_canvas.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas.html) (panorama), [basicexample_canvas_snapshot.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_snapshot.html) (a photo with the mountain names; it opens with a sample photo, or open your own), [basicexample_canvas_pointat.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_pointat.html) (what is under the mouse, with the telescope disabled) and [extendedexample_locationtracking.html](https://fabiz.github.io/PeakFinder-API/extendedexample_locationtracking.html) (photos beside a map of where they look; the telescope's crosshairs as a dot on the map).
 \
 \
 You must do the following steps:
@@ -465,89 +465,6 @@ await panel.elevationOffset(200.0, 1.0) // set elevation offset to 200m animatio
 const elev = panel.elevationOffset() // gets elevation offset
 ```
 
-<a name="module_PeakFinder.PanoramaPanel..addOverlay"></a>
-
-### PeakFinder.PanoramaPanel~addOverlay(id, geojson, options) ⇒ <code>boolean</code>
-Adds GeoJSON points to the panorama: each point is drawn where it is in the terrain, as a dot with
-its name beside it, and only where it can be seen from the viewpoint - a point behind a mountain is
-left out, or dimmed with <code>hidden: 'dim'</code>. Points only: <code>Point</code> and
-<code>MultiPoint</code> features, also inside a <code>GeometryCollection</code>; lines and polygons
-are skipped. A point's label is its <code>name</code> (else <code>title</code>) property, its colour
-the <code>marker-color</code> property (simplestyle), else the overlay's <code>color</code>, else
-pink. The overlay is identified by <code>id</code> for every later call, and adding an id that
-already exists replaces it. Overlays stay when the viewpoint changes. Works on the PanoramaPanel
-and the SnapshotPanel.
-
-The height of a point follows KML's <code>altitudeMode</code>: <code>'clampToGround'</code> (the
-default) puts it <code>height</code> metres above the terrain and ignores the coordinates' third
-value, <code>'relativeToGround'</code> takes that value as metres above the terrain and
-<code>'absolute'</code> as metres above sea level. A feature's own <code>height</code> property
-wins over the option.
-
-**Returns**: <code>boolean</code> - false if the document is not GeoJSON  
-
-| Param | Type | Description |
-| --- | --- | --- |
-| id | <code>string</code> | The name of the overlay |
-| geojson | <code>string</code> | The GeoJSON document, as text |
-| options | <code>Object</code> | Optional |
-| options.altitudeMode | <code>string</code> | 'clampToGround' (default), 'relativeToGround' or 'absolute' |
-| options.height | <code>number</code> | Metres above the terrain where no third coordinate is taken. Default: 2 |
-| options.hidden | <code>string</code> | 'hide' (default) leaves out the points the terrain hides, 'dim' draws them faded |
-| options.color | <code>string</code> | The points' colour, '#rgb' or '#rrggbb', where a feature has no 'marker-color' |
-| options.maxdist | <code>number</code> | Points further from the viewpoint, in metres, are left out |
-
-**Example**  
-```js
-const response = await fetch('/huts.geojson')
-panel.addOverlay('huts', await response.text(), { color: '#d0021b', hidden: 'dim' })
-
-// an antenna 120 m above the ground: [lng, lat, 120]
-panel.addOverlay('antennas', geojsontext, { altitudeMode: 'relativeToGround' })
-```
-Check out the example page [basicexample_canvas_geojson.html](https://fabiz.github.io/PeakFinder-API/basicexample_canvas_geojson.html).
-<a name="module_PeakFinder.PanoramaPanel..setOverlayData"></a>
-
-### PeakFinder.PanoramaPanel~setOverlayData(id, geojson) ⇒ <code>boolean</code>
-Replaces the points of an overlay, keeping its options and its visibility.
-
-**Returns**: <code>boolean</code> - false if there is no such overlay or the document is not GeoJSON  
-
-| Param | Type | Description |
-| --- | --- | --- |
-| id | <code>string</code> | The name of the overlay |
-| geojson | <code>string</code> | The GeoJSON document, as text |
-
-<a name="module_PeakFinder.PanoramaPanel..showOverlay"></a>
-
-### PeakFinder.PanoramaPanel~showOverlay(id, show) ⇒ <code>boolean</code>
-Shows or hides an overlay. Its points stay loaded.
-
-**Returns**: <code>boolean</code> - false if there is no such overlay  
-
-| Param | Type | Description |
-| --- | --- | --- |
-| id | <code>string</code> | The name of the overlay |
-| show | <code>boolean</code> |  |
-
-<a name="module_PeakFinder.PanoramaPanel..removeOverlay"></a>
-
-### PeakFinder.PanoramaPanel~removeOverlay(id) ⇒ <code>boolean</code>
-Removes an overlay.
-
-**Returns**: <code>boolean</code> - false if there is no such overlay  
-
-| Param | Type | Description |
-| --- | --- | --- |
-| id | <code>string</code> | The name of the overlay |
-
-<a name="module_PeakFinder.PanoramaPanel..overlays"></a>
-
-### PeakFinder.PanoramaPanel~overlays() ⇒ <code>Array</code>
-Gets the names of the overlays, sorted.
-
-**Returns**: <code>Array</code> - the overlay ids (e.g. ['antennas', 'huts'])  
-
 * * *
 
 ## PeakFinder.SnapshotPanel
@@ -812,6 +729,87 @@ a.href = URL.createObjectURL(jpeg)
 a.download = 'peakfinder.jpg'
 a.click()
 ```
+<a name="module_PeakFinder.SnapshotPanel..addOverlay"></a>
+
+### PeakFinder.SnapshotPanel~addOverlay(id, geojson, options) ⇒ <code>boolean</code>
+Adds GeoJSON points to the panorama: each point is drawn where it is in the terrain, as a dot with
+  its name beside it, and only where it can be seen from the viewpoint - a point behind a mountain is
+  left out, or dimmed with <code>hidden: 'dim'</code>. Points only: <code>Point</code> and
+  <code>MultiPoint</code> features, also inside a <code>GeometryCollection</code>; lines and polygons
+  are skipped. A point's label is its <code>name</code> (else <code>title</code>) property, its colour
+  the <code>marker-color</code> property (simplestyle), else the overlay's <code>color</code>, else
+  pink. The overlay is identified by <code>id</code> for every later call, and adding an id that
+  already exists replaces it. Overlays stay when the viewpoint changes. Works on the PanoramaPanel
+  and the SnapshotPanel.
+
+  The height of a point follows KML's <code>altitudeMode</code>: <code>'clampToGround'</code> (the
+  default) puts it <code>height</code> metres above the terrain and ignores the coordinates' third
+  value, <code>'relativeToGround'</code> takes that value as metres above the terrain and
+  <code>'absolute'</code> as metres above sea level. A feature's own <code>height</code> property
+  wins over the option.
+
+**Returns**: <code>boolean</code> - false if the document is not GeoJSON  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| id | <code>string</code> | The name of the overlay |
+| geojson | <code>string</code> | The GeoJSON document, as text |
+| options | <code>Object</code> | Optional |
+| options.altitudeMode | <code>string</code> | 'clampToGround' (default), 'relativeToGround' or 'absolute' |
+| options.height | <code>number</code> | Metres above the terrain where no third coordinate is taken. Default: 2 |
+| options.hidden | <code>string</code> | 'hide' (default) leaves out the points the terrain hides, 'dim' draws them faded |
+| options.color | <code>string</code> | The points' colour, '#rgb' or '#rrggbb', where a feature has no 'marker-color' |
+| options.maxdist | <code>number</code> | Points further from the viewpoint, in metres, are left out |
+
+**Example**  
+```js
+const response = await fetch('/huts.geojson')
+  panel.addOverlay('huts', await response.text(), { color: '#d0021b', hidden: 'dim' })
+
+  // an antenna 120 m above the ground: [lng, lat, 120]
+  panel.addOverlay('antennas', geojsontext, { altitudeMode: 'relativeToGround' })
+```
+<a name="module_PeakFinder.SnapshotPanel..setOverlayData"></a>
+
+### PeakFinder.SnapshotPanel~setOverlayData(id, geojson) ⇒ <code>boolean</code>
+Replaces the points of an overlay, keeping its options and its visibility.
+
+**Returns**: <code>boolean</code> - false if there is no such overlay or the document is not GeoJSON  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| id | <code>string</code> | The name of the overlay |
+| geojson | <code>string</code> | The GeoJSON document, as text |
+
+<a name="module_PeakFinder.SnapshotPanel..showOverlay"></a>
+
+### PeakFinder.SnapshotPanel~showOverlay(id, show) ⇒ <code>boolean</code>
+Shows or hides an overlay. Its points stay loaded.
+
+**Returns**: <code>boolean</code> - false if there is no such overlay  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| id | <code>string</code> | The name of the overlay |
+| show | <code>boolean</code> |  |
+
+<a name="module_PeakFinder.SnapshotPanel..removeOverlay"></a>
+
+### PeakFinder.SnapshotPanel~removeOverlay(id) ⇒ <code>boolean</code>
+Removes an overlay.
+
+**Returns**: <code>boolean</code> - false if there is no such overlay  
+
+| Param | Type | Description |
+| --- | --- | --- |
+| id | <code>string</code> | The name of the overlay |
+
+<a name="module_PeakFinder.SnapshotPanel..overlays"></a>
+
+### PeakFinder.SnapshotPanel~overlays() ⇒ <code>Array</code>
+Gets the names of the overlays, sorted.
+
+**Returns**: <code>Array</code> - the overlay ids (e.g. ['antennas', 'huts'])  
 
 * * *
 
