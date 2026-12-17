@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=0"
+    />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <link rel="stylesheet" href="example.css" />
+   
+    <!-- <script async type="text/javascript" src="http://localhost:3000/script/peakfinder.1.0.min.js"></script>  -->
+    <script async type="text/javascript" src="https://www.peakfinder.com/script/peakfinder.1.0.min.js"></script>
+  </head> 
+
+  <body>
+    <div class="container">
+      <header>
+        <img
+          id="logo"
+          src="https://www.peakfinder.com/peakfinder.svg"
+          alt="PeakFinder Logo"
+          title="PeakFinder Logo"
+          height="30"
+          width="208"
+        />
+        <br />
+        Demo Page GeoJSON points
+      </header>
+
+      <div class="content">
+        <canvas id="pfcanvas" oncontextmenu="event.preventDefault()"> </canvas>
+
+        <div id="pfcanvasprogress">
+          <div class="spinner" id="spinner">
+            <div class="bounce1"></div>
+            <div class="bounce2"></div>
+            <div class="bounce3"></div>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <p>Footer</p>
+      </footer>
+    </div>
+
+    <script type="text/javascript">
+
+      // points in GeoJSON: a dot where each point is in the terrain, with its name beside it
+      const places = {
+        type: 'FeatureCollection',
+        features: [
+          { type: 'Feature', properties: { name: 'Pilatus Kulm', 'marker-color': '#e03030' },
+            geometry: { type: 'Point', coordinates: [8.2556, 46.9792] } },
+          { type: 'Feature', properties: { name: 'Titlis', 'marker-color': '#30a030' },
+            geometry: { type: 'Point', coordinates: [8.4380, 46.7720] } },
+          { type: 'Feature', properties: { name: 'Engelberg' },
+            geometry: { type: 'Point', coordinates: [8.4075, 46.8195] } },
+          { type: 'Feature', properties: { name: 'Altdorf' },
+            geometry: { type: 'Point', coordinates: [8.6410, 46.8810] } },
+        ],
+      }
+
+      window.onload = () => {
+
+        if (PeakFinder.utils.caniuse()) {
+
+          let panel = new PeakFinder.PanoramaPanel({
+            canvasid: 'pfcanvas',
+            locale: 'en',
+          }) // attach to canvas
+
+          panel.init(async function() {
+            console.log('ready')
+            panel.loadViewpoint(47.0567, 8.4853, 'Rigi Kulm')
+            panel.camera({ heading: 196.0, pitch: -1.0, fov: 105.0 }, { duration: 2.0 })
+
+            // Engelberg and Altdorf lie behind the mountains: 'dim' draws them faded instead of
+            // leaving them out
+            panel.addOverlay('places', JSON.stringify(places), { color: '#3060e0', hidden: 'dim' })
+
+            await PeakFinder.utils.sleep(10.0)
+            panel.showOverlay('places', false) // and off again
+            await PeakFinder.utils.sleep(3.0)
+            panel.showOverlay('places', true)
+          });
+        }
+        else { // !caniuse
+
+        }
+      }
+    </script>
+  </body>
+</html>
